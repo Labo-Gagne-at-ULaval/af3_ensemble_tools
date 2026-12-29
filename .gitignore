@@ -1,0 +1,13 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# structure models and AlphaFold 3 confidence files
+*.cif
+*.pdb
+*_confidences.json
+
+# results
+dedup_out/
+reduced/
