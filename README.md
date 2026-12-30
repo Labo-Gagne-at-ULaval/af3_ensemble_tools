@@ -77,6 +77,36 @@ Results go to `dedup_out/`, or to the folder given with `-o`. The main files are
 - `report.json` and `run.log`: settings, scores and everything the program printed
 - `rmsf`, `map`, `map_axes` and `phipsi_vendi`: plots, each with its data as `.csv`
 
+## Hydrogen bonds of an ensemble
+
+`af3_ensemble_hbonds.py` lists the hydrogen bonds of an ensemble, full or reduced, with the percentage of models that have each one, and compares two ensembles.
+
+AlphaFold 3 writes no hydrogens, so they are added first, once, with [UCSF ChimeraX](https://www.cgl.ucsf.edu/chimerax/). ChimeraX itself must start the script, and the quotes go around the script and its arguments together:
+
+```
+chimerax --nogui --exit --script "chimerax_addh_hbonds.py models models_H"
+```
+
+```
+# the full ensemble, then only the models kept by af3_ensemble_dedup.py
+python af3_ensemble_hbonds.py models_H/ -o hb_full
+python af3_ensemble_hbonds.py models_H/ --only dedup_out/models -o hb_reduced
+
+# the two compared
+python af3_ensemble_hbonds.py --compare hb_full hb_reduced -o hb_compare
+```
+
+A bond is decided by the limits of [Mills & Dean (1996)](https://doi.org/10.1007/BF00134183), which depend on the kind of donor and acceptor, relaxed by 0.4 Å and 20° (`--dist-tol`, `--angle-tol`). The frequencies by the published limits and by the Baker-Hubbard criterion are given beside, and `--definition` makes either of them the main one.
+
+- `hbonds.csv`: one line per bond, with its frequencies, distances and angle
+- `hbonds_residues.csv`: the same per pair of residues
+- `hbonds_per_model.csv` and `models.csv`: every bond of every model, and the number of bonds of each model
+- `compare_hbonds.csv` and `compare_residues.csv`: with `--compare`, both frequencies and their difference
+
+`--exclude` leaves out residues such as a tag, `--distance` follows a distance between two atoms in all models, and `--check` compares the bonds with the ChimeraX lists. On 20 models of one protein of 182 residues, 3365 of the 3366 relaxed bonds of ChimeraX and all 2108 strict ones were found, with no other, bonds of Cys S-H aside: Mills & Dean give no limits for these, so they are an estimate and are marked in the results.
+
+`python af3_ensemble_hbonds.py --help` describes the method and all the options.
+
 ## Licence
 
 The program is released under the [MIT License](LICENSE). The licence covers the program only. AlphaFold 3 models are subject to Google's [output terms of use](https://github.com/google-deepmind/alphafold3/blob/main/OUTPUT_TERMS_OF_USE.md), which restrict commercial use.
