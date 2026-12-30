@@ -105,6 +105,8 @@ A bond is decided by the limits of [Mills & Dean (1996)](https://doi.org/10.1007
 
 `--exclude` leaves out residues such as a tag, `--distance` follows a distance between two atoms in all models, and `--check` compares the bonds with the ChimeraX lists. On 20 models of one protein of 182 residues, 3365 of the 3366 relaxed bonds of ChimeraX and all 2108 strict ones were found, with no other, bonds of Cys S-H aside: Mills & Dean give no limits for these, so they are an estimate and are marked in the results.
 
+`--start` and `--offset` renumber the residues, as in `af3_ensemble_dedup.py`.
+
 `python af3_ensemble_hbonds.py --help` describes the method and all the options.
 
 ## Salt bridges and hydrophobic interactions
@@ -129,7 +131,7 @@ python af3_ensemble_contacts.py --compare ct_full ct_reduced -o ct_compare
 - `salt_bridges_per_model.csv`, `hydrophobic_per_model.csv` and `models.csv`: every interaction of every model, and their number in each model
 - `compare_salt_bridges.csv` and `compare_hydrophobic.csv`: with `--compare`, both frequencies and their difference
 
-His is left out of the salt bridges, as AlphaFold 3 does not say if it is charged; `--his` counts it. Residues next to each other in the sequence are left out of the hydrophobic interactions; `--separation 1` keeps them. `--hbonds` takes the results of `af3_ensemble_hbonds.py` and adds how often each salt bridge is also a hydrogen bond.
+His is left out of the salt bridges, as AlphaFold 3 does not say if it is charged; `--his` counts it. Residues next to each other in the sequence are left out of the hydrophobic interactions; `--separation 1` keeps them. `--hbonds` takes the results of `af3_ensemble_hbonds.py` and adds how often each salt bridge is also a hydrogen bond. `--start` and `--offset` renumber the residues, as in `af3_ensemble_dedup.py`.
 
 ## Licence
 

@@ -81,7 +81,7 @@ def hbonded(folder, names, ens):
     """{(acid, base): models in which a hydrogen bond links the two charged groups}, from the results of af3_ensemble_hbonds.py"""
     report, models, table = load_result(folder, "af3_ensemble_hbonds", ["hbonds_per_model.csv"])
     if [list(r) for r in ens.res] != [list(r) for r in report["residues"]]:
-        sys.exit(f"--hbonds: {folder} does not have the same residues and numbering; analyse both with the same --start.")
+        sys.exit(f"--hbonds: {folder} does not have the same residues and numbering; analyse both with the same --start or --offset.")
     lost = set(names) - {m["model"] for m in models}
     if lost:
         sys.exit(f"--hbonds: {len(lost)} of the {len(names)} models are not in {folder}, e.g. {sorted(lost)[0]}.")
@@ -101,7 +101,7 @@ def analyse(args, log):
         print(f"{len(double)} models are there with and without hydrogens; those without are used.")
         files = [f for f in files if f not in set(double)]
     print("Reading the models ...", flush=True)
-    ens = Ensemble(files, threads=args.threads, start=args.start)
+    ens = Ensemble(files, args.offset, args.threads, args.start)
     names = [plain(n) for n in ens.names]
     n, N, rid = len(names), len(ens.res), ens.rid
     out = ens.parse(args.exclude) if args.exclude else set()
@@ -195,7 +195,10 @@ def run(argv, log):
     p.add_argument("--hbonds", metavar="FOLDER", help="results of af3_ensemble_hbonds.py for the same models: adds the percentage of models in which "
                    "a salt bridge is also a hydrogen bond between the two charged groups")
     p.add_argument("--exclude", metavar="RANGES", help="residues left out, PyMOL style, e.g. A:190-206 for a tag")
-    p.add_argument("--start", metavar="N", help="number given to residue 1 of the files, for input ranges and all output: 25 renumbers chain A only, A:25,B:3 the chains named")
+    number = p.add_mutually_exclusive_group()
+    number.add_argument("--start", metavar="N", help="number given to residue 1 of the files, for input ranges and all output: 25 renumbers chain A only, "
+                        "A:25,B:3 the chains named; --start 25 does what --offset 24 does")
+    number.add_argument("--offset", type=int, default=0, help="instead of --start: added to the residue numbers of all chains (default 0)")
     p.add_argument("--threads", type=int, default=min(MAX_THREADS, os.cpu_count() or 1), help=f"processes (default: all cores, {MAX_THREADS} at most)")
     args = p.parse_args(argv)
     if bool(args.input) == bool(args.compare):

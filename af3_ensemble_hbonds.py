@@ -321,7 +321,7 @@ def analyse(args, log):
         print(f"Using the {len(with_h)} files whose name ends in _H, and not the other {len(files) - len(with_h)}.")
         files = with_h
     print("Reading the models ...", flush=True)
-    ens = Ensemble(files, threads=args.threads, start=args.start)
+    ens = Ensemble(files, args.offset, args.threads, args.start)
     raw = {}
     for (c, q, res), i in zip(dict.fromkeys(k[:3] for k in ens.keys), range(len(ens.res))):
         raw[c, q, res] = i  # residue numbers of the files, before --start
@@ -642,7 +642,10 @@ def run(argv, log):
     p.add_argument("--angle-tol", type=float, default=20, metavar="DEG", help="by which it widens the angle limits (default 20)")
     p.add_argument("--separate", action="store_true", help="do not take chemically equivalent atoms together")
     p.add_argument("--exclude", metavar="RANGES", help="residues whose bonds are left out, PyMOL style, e.g. A:190-206 for a tag")
-    p.add_argument("--start", metavar="N", help="number given to residue 1 of the files, for input ranges and all output: 25 renumbers chain A only, A:25,B:3 the chains named")
+    number = p.add_mutually_exclusive_group()
+    number.add_argument("--start", metavar="N", help="number given to residue 1 of the files, for input ranges and all output: 25 renumbers chain A only, "
+                        "A:25,B:3 the chains named; --start 25 does what --offset 24 does")
+    number.add_argument("--offset", type=int, default=0, help="instead of --start: added to the residue numbers of all chains (default 0)")
     p.add_argument("--distance", nargs=2, action="append", metavar=("ATOM", "ATOM"), help="also give the distance between two heavy atoms in all models, bonded or not, "
                    "e.g. --distance A:156:SG A:55:ND1; can be repeated")
     p.add_argument("--check", metavar="FOLDER", help="also compare the bonds with the lists that chimerax_addh_hbonds.py saved in this folder")
