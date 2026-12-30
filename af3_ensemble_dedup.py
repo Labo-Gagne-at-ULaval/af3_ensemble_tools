@@ -1269,17 +1269,14 @@ def plot_rmsf(paths, ens, all_, kept, n_kept, core, flex, excl, kind, plddt=None
 
 
 def plot_rmsf_steps(path, ens, steps, kind, cutoff, title=None):
-    """One page per step of rmsf_steps, all on the same scale: the RMSF of every residue, the current core highlighted."""
+    """One page per step of rmsf_steps, the RMSF of every residue, the current core highlighted. The scale follows the
+    highest RMSF of the core, so that the core stays readable; the residues already dropped may go off it."""
     import matplotlib
     from matplotlib.backends.backend_pdf import PdfPages
     from matplotlib.figure import Figure
-    from matplotlib.ticker import FuncFormatter
     x = np.arange(len(ens.res))
     starts = [i for i in x if i and ens.res[i][0] != ens.res[i - 1][0]]
     cut = lambda v: np.insert(np.asarray(v, float), starts, np.nan)
-    every = np.array([f for _, f in steps])
-    low = max(1e-3, min(every.min(), cutoff) / 1.3)  # the floor is for identical models, as the scale is logarithmic
-    high = max(every.max(), cutoff, low) * 1.3
     num = [int(re.sub(r"[A-Za-z]", "", r[1])) for r in ens.res]
     step = next(s for s in (5, 10, 20, 50, 100, 200, 500, 1000) if len(x) / s <= 14 or s == 1000)
     ticks = [i for i in x if num[i] % step == 0]
@@ -1297,21 +1294,21 @@ def plot_rmsf_steps(path, ens, steps, kind, cutoff, title=None):
             ax = fig.subplots()
             for k, r in enumerate(runs(core)):
                 ax.axvspan(r[0] - .5, r[-1] + .5, **CORE_AREA, lw=0, zorder=0, label="current core (fitted)" if k == 0 else None)
-            inside, f = np.isin(x, core), np.maximum(f, low)
+            inside = np.isin(x, core)
             worst = core[f[core].argmax()]
             ax.plot(cut(x), cut(f), color=BLACK, alpha=.45, lw=1.2, label="RMSF, all residues")
             ax.plot(cut(x), cut(np.where(inside, f, np.nan)), color=KEPT, lw=2.2, marker="o", ms=3.5, label="RMSF, current core")
             ax.plot(worst, f[worst], "o", mfc="none", mec=VERMILLION, mew=1.8, ms=11, ls="none", label="highest in the core")
             ax.axhline(cutoff, color=VERMILLION, lw=1.2, ls=(0, (4, 2)), label=f"--core-cutoff {cutoff:g} Å")
-            ax.set_yscale("log")
-            ax.set_ylim(low, high)
-            ax.yaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:g}"))
+            top = 1.1 * max(f[worst], 1.5 * cutoff) or 1
+            ax.set_ylim(0, top)
             ax.set_xlim(-1.5, len(x) + .5)
             ax.set_xticks(ticks)
             ax.set_xticklabels([ens.label(i) for i in ticks])
             ax.set_xlabel("Residue")
-            ax.set_ylabel("RMSF (Å), log scale")
-            ax.set_title(f"RMSF after fitting on the current core of the first model ({ATOM_LABEL[kind]})")
+            ax.set_ylabel("RMSF (Å)")
+            ax.set_title(f"RMSF after fitting on the current core of the first model ({ATOM_LABEL[kind]})"
+                         + ("; dropped residues go off the scale" if f.max() > top else ""))
             fig.legend(*ax.get_legend_handles_labels(), loc="outside lower center", ncols=5) if matplotlib.__version_info__ >= (3, 7) \
                 else ax.legend()
             pdf.savefig(fig)
@@ -1838,11 +1835,12 @@ def run(argv, log):
         suggested = suggest_by_rmsf(ens, a.atoms, a.core_cutoff, os.path.join(a.out, SUGGEST_PDF), a.title)
     core, measured, flex = choose_regions(ens, a.core, a.measure_rmsd, a.flex_loops, a.core_cutoff, suggested)
     excl = set(range(len(ens.res))) - core - measured
+    eps_text = lambda eps: "" if a.suggest else f", eps {eps:g} A" if sweep is None else ", eps swept"
     how = lambda given: "given" if given else "suggested"
     print(f"core (superposition)   {ens.ranges(core)}  [{how(a.core)}]")
-    print(f"measured (RMSD)        {ens.ranges(measured)}  [{how(a.measure_rmsd)}], " + (f"eps {a.eps:g} A" if sweep is None else "eps swept"))
+    print(f"measured (RMSD)        {ens.ranges(measured)}  [{how(a.measure_rmsd)}]" + eps_text(a.eps))
     for r in flex:
-        print(f"  flexible loop        {ens.ranges(r)}  compared separately, " + (f"eps {a.eps_flex_loop:g} A" if sweep is None else "eps swept"))
+        print(f"  flexible loop        {ens.ranges(r)}  compared separately" + eps_text(a.eps_flex_loop))
     if core - measured:
         print(f"core but not measured  {ens.ranges(core - measured)}")
     print(f"excluded               {ens.ranges(excl) or '-'}")
