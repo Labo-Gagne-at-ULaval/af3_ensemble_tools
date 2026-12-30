@@ -118,7 +118,7 @@ Output: models/ (relative links to the kept files and to their two AlphaFold 3 .
         its RMSD over all pairs of models, before (all) and after (red) the reduction.
         --sweep writes sweep.log, sweep.csv, sweep.json and the plot sweep instead, and leaves the
         results of a run in the same folder untouched.
-        --suggest rmsf writes suggest_rmsf.pdf only, and leaves the rest of the folder untouched.
+        --suggest rmsf writes suggest_rmsf.pdf and suggest_rmsf.log (the command and all it printed) only, and leaves the rest of the folder untouched.
 Needs : Python 3.9+, numpy, scipy >= 1.9; matplotlib >= 3.5 for the plots
 
 Examples
@@ -149,7 +149,7 @@ PLOTS = ["rmsf", "map", "map_axes", "map_regions", "phipsi_vendi"]
 OUTPUTS = ["members.csv", "added_back.csv", "contacts.csv", "contact_states.npz", "rmsf.csv", "map.csv", "map_axes.csv", "map_regions.csv", "phipsi_vendi.csv", "windows.csv", "models_metrics.csv", "run.log", "report.json"] + \
           [f"{n}.{e}" for n in PLOTS for e in FORMATS]
 SWEEP_OUTPUTS = ["sweep.csv", "sweep.json", "sweep.log"] + [f"{n}.{e}" for n in ("sweep", "sweep_vendi") for e in FORMATS]  # sweep_vendi: from earlier versions, only to be cleared
-SUGGEST_PDF = "suggest_rmsf.pdf"
+SUGGEST_PDF, SUGGEST_LOG = SUGGEST_OUTPUTS = ["suggest_rmsf.pdf", "suggest_rmsf.log"]
 SWEEP_EPS = [0.1, 0.13, 0.15, 0.2, 0.25, 0.3, 0.4, 0.5, 0.75, 1.0]      # --sweep rows, the --eps values
 SWEEP_FLEX = [0.5, 0.75, 1, 1.5, 2, 3]                                   # --sweep columns, the --eps-flex-loop values
 MAP_GAP = 1.5  # A; on the map, the main group is the largest set of models linked by RMSD steps no longer than this (default of --main-group-gap)
@@ -1583,11 +1583,11 @@ def check_out(out, overwrite, files, sweep=False, suggest=False):
         return
     if not os.path.isdir(out):
         sys.exit(f"{out} is not a folder.")
-    here = {f for f in ("report.json", "sweep.json", SUGGEST_PDF) if os.path.isfile(os.path.join(out, f))}
+    here = {f for f in ("report.json", "sweep.json", *SUGGEST_OUTPUTS) if os.path.isfile(os.path.join(out, f))}
     if os.listdir(out) and not here:
-        sys.exit(f"{out} was not written by this program (no report.json, sweep.json or {SUGGEST_PDF}), so it will not be used; choose another output folder.")
-    mark, what = (SUGGEST_PDF, "--suggest rmsf") if suggest else ("sweep.json", "a sweep") if sweep else ("report.json", "a run")
-    if mark in here and not overwrite:
+        sys.exit(f"{out} was not written by this program (no report.json, sweep.json or {SUGGEST_LOG}), so it will not be used; choose another output folder.")
+    marks, what = (SUGGEST_OUTPUTS, "--suggest rmsf") if suggest else (["sweep.json"], "a sweep") if sweep else (["report.json"], "a run")
+    if here & set(marks) and not overwrite:
         sys.exit(f"{out} already holds the results of {what}; choose another output folder, or add --overwrite.")
     root = os.path.realpath(out)
     if not sweep and not suggest and any(os.path.commonpath([root, os.path.realpath(f)]) == root for f in files):
@@ -1721,7 +1721,9 @@ class Log:
     def __exit__(self, kind, value, trace):
         sys.stdout, sys.stderr = self.streams
         if self.fh:
-            if kind:
+            if kind and issubclass(kind, SystemExit):
+                self.write(f"{value}\n" if isinstance(value.code, str) else "")  # as on screen, where Python prints it last
+            elif kind:
                 self.write("".join(traceback.format_exception(kind, value, trace)))
             self.fh.close()
 
@@ -1750,7 +1752,7 @@ def run(argv, log):
     p.add_argument("input", nargs="+", help="folder, glob or files (.cif/.pdb), or one multi-model .pdb")
     p.add_argument("-o", "--out", default="dedup_out", help="output folder (default dedup_out)")
     p.add_argument("--overwrite", action="store_true", help="replace the results of an earlier run in the output folder; with --sweep, those of an earlier sweep only; "
-                   "with --suggest rmsf, the earlier suggest_rmsf.pdf only")
+                   "with --suggest rmsf, the earlier suggest_rmsf.pdf and suggest_rmsf.log only")
     number = p.add_mutually_exclusive_group()
     number.add_argument("--start", metavar="N", help="number given to residue 1 of the files, for input ranges and all output: 25 renumbers chain A only, "
                         "A:25,B:3 the chains named; --start 25 does what --offset 24 does")
@@ -1837,7 +1839,11 @@ def run(argv, log):
     suggested = None
     if a.suggest == "rmsf":
         check_out(a.out, a.overwrite, ens.files, suggest=True)
+        for f in SUGGEST_OUTPUTS:
+            if os.path.exists(os.path.join(a.out, f)):
+                os.remove(os.path.join(a.out, f))
         os.makedirs(a.out, exist_ok=True)
+        log.open(os.path.join(a.out, SUGGEST_LOG))
         suggested = suggest_by_rmsf(ens, a.atoms, a.core_cutoff, os.path.join(a.out, SUGGEST_PDF), a.title)
     core, measured, flex = choose_regions(ens, a.core, a.measure_rmsd, a.flex_loops, a.core_cutoff, suggested)
     excl = set(range(len(ens.res))) - core - measured
