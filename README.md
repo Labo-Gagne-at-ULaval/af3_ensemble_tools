@@ -63,7 +63,7 @@ python af3_ensemble_dedup.py models/ --core A:36-54+62-85+104-128 --measure-rmsd
 ### Suggested regions
 
 - `--suggest ca-ca` drops the residue whose CA-CA distances to the others vary most, until the spread is at most `--core-cutoff` for all. It needs no superposition, and is what a run uses when `--core` or `--measure-rmsd` is not given.
-- `--suggest rmsf` superposes all models on the first one, drops the core residue with the highest RMSF and superposes again, until the highest RMSF in the core is below `--core-cutoff`. The superposition and the RMSF both use the `--atoms` chosen. Each step is printed (mean RMSF ± SD over the core, and the core residues) and plotted on its own page of `suggest_rmsf.pdf`. To use the result, give it to `--core` and `--measure-rmsd`.
+- `--suggest rmsf` superposes all models on the first one, drops the core residue with the highest RMSF and superposes again, until the highest RMSF in the core is below `--core-cutoff`. The superposition and the RMSF both use the `--atoms` chosen. Each step is printed (number of core residues, their highest RMSF, their mean RMSF ± SD, and the core residues) and plotted on its own page of `suggest_rmsf.pdf`, on the full scale and zoomed to 10 × `--core-cutoff`. To use the result, give it to `--core` and `--measure-rmsd`.
 
 The two cutoffs are different quantities, so the same value does not give the same core.
 

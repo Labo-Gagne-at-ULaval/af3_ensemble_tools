@@ -29,8 +29,9 @@ Suggested regions (--suggest)
   rmsf      all models are superposed on the first one with all residues, the core residue with the highest RMSF
             is dropped, and the models are superposed again on the rest, until the highest RMSF in the
             core is below --core-cutoff. The superposition and the RMSF both use the --atoms chosen.
-            Each step is printed, with the mean and SD of the RMSF over the core residues of that step, and
-            suggest_rmsf.pdf, in the output folder, has one RMSF plot per step. To use the result, give it to
+            Each step is printed, with the highest, mean and SD of the RMSF over the core residues of that step, and
+            suggest_rmsf.pdf, in the output folder, has one page per step: the RMSF plot on its full scale, and
+            zoomed to 10 x --core-cutoff. To use the result, give it to
             --core and --measure-rmsd.
 
 Selection (--method)
@@ -507,14 +508,18 @@ def rmsf_steps(ens, kind, cutoff):
 def suggest_by_rmsf(ens, kind, cutoff, path, title=None):
     """Prints the steps of rmsf_steps and plots them in a PDF. Returns the last core, and the floppy chain ends."""
     print(f"\nRMSF (A) of the core residues, {ATOM_LABEL[kind]}, after superposing on them; the highest is dropped until it is below {cutoff:g} A")
-    print(f"{'mean_RMSF +/- SD':<24s}current_core_residues")
+    try:
+        pm = "±".encode(sys.stdout.encoding or "ascii") and "±"
+    except (UnicodeEncodeError, LookupError):
+        pm = "+/-"  # for a terminal that cannot show it
+    print(f"{'Step_#':>6s}  {'n_res':>5s}  {'highest_rmsf':>12s}  {f'mean_rmsf {pm} sd_rmsf':>{18 + len(pm)}s}  core_residues")
     steps = []
     for core, f in rmsf_steps(ens, kind, cutoff):
         steps.append((core, f))
-        print(f"{f'{f[core].mean():9.3f} +/- {f[core].std():.3f}':<24s}{ens.ranges(core)}", flush=True)
+        print(f"{len(steps):6d}  {len(core):5d}  {f[core].max():12.3f}  {f[core].mean():9.3f} {pm} {f[core].std():<7.3f}  {ens.ranges(core)}", flush=True)
     try:
         plot_rmsf_steps(path, ens, steps, kind, cutoff, title)
-        print(f"\n{len(steps)} RMSF plots written to {path}\n")
+        print(f"\n{len(steps)} pages of RMSF plots written to {path}\n")
     except ImportError:
         print("\nmatplotlib is not installed: the RMSF plots were skipped\n")
     core, f = steps[-1]
@@ -1269,8 +1274,8 @@ def plot_rmsf(paths, ens, all_, kept, n_kept, core, flex, excl, kind, plddt=None
 
 
 def plot_rmsf_steps(path, ens, steps, kind, cutoff, title=None):
-    """One page per step of rmsf_steps, the RMSF of every residue, the current core highlighted. The scale follows the
-    highest RMSF of the core, so that the core stays readable; the residues already dropped may go off it."""
+    """One page per step of rmsf_steps, the RMSF of every residue, the current core highlighted, on two scales that are
+    the same on all pages: up to the highest RMSF of all steps, and up to 10 x cutoff."""
     import matplotlib
     from matplotlib.backends.backend_pdf import PdfPages
     from matplotlib.figure import Figure
@@ -1280,6 +1285,7 @@ def plot_rmsf_steps(path, ens, steps, kind, cutoff, title=None):
     num = [int(re.sub(r"[A-Za-z]", "", r[1])) for r in ens.res]
     step = next(s for s in (5, 10, 20, 50, 100, 200, 500, 1000) if len(x) / s <= 14 or s == 1000)
     ticks = [i for i in x if num[i] % step == 0]
+    tops = 1.05 * max(f.max() for _, f in steps) or 1, 10 * cutoff if cutoff > 0 else 1
     heads = []
     for k, (core, f) in enumerate(steps):
         worst = core[f[core].argmax()]
@@ -1291,26 +1297,26 @@ def plot_rmsf_steps(path, ens, steps, kind, cutoff, title=None):
         for (core, f), head in zip(steps, heads):
             fig = Figure(figsize=SCREEN, layout="constrained")
             page_title(fig, title, "\n".join(head + [" "] * (tall - len(head))))
-            ax = fig.subplots()
-            for k, r in enumerate(runs(core)):
-                ax.axvspan(r[0] - .5, r[-1] + .5, **CORE_AREA, lw=0, zorder=0, label="current core (fitted)" if k == 0 else None)
+            ax = fig.subplots(2, 1, sharex=True)
             inside = np.isin(x, core)
             worst = core[f[core].argmax()]
-            ax.plot(cut(x), cut(f), color=BLACK, alpha=.45, lw=1.2, label="RMSF, all residues")
-            ax.plot(cut(x), cut(np.where(inside, f, np.nan)), color=KEPT, lw=2.2, marker="o", ms=3.5, label="RMSF, current core")
-            ax.plot(worst, f[worst], "o", mfc="none", mec=VERMILLION, mew=1.8, ms=11, ls="none", label="highest in the core")
-            ax.axhline(cutoff, color=VERMILLION, lw=1.2, ls=(0, (4, 2)), label=f"--core-cutoff {cutoff:g} Å")
-            top = 1.1 * max(f[worst], 1.5 * cutoff) or 1
-            ax.set_ylim(0, top)
-            ax.set_xlim(-1.5, len(x) + .5)
-            ax.set_xticks(ticks)
-            ax.set_xticklabels([ens.label(i) for i in ticks])
-            ax.set_xlabel("Residue")
-            ax.set_ylabel("RMSF (Å)")
-            ax.set_title(f"RMSF after fitting on the current core of the first model ({ATOM_LABEL[kind]})"
-                         + ("; dropped residues go off the scale" if f.max() > top else ""))
-            fig.legend(*ax.get_legend_handles_labels(), loc="outside lower center", ncols=5) if matplotlib.__version_info__ >= (3, 7) \
-                else ax.legend()
+            for q, top in zip(ax, tops):
+                for k, r in enumerate(runs(core)):
+                    q.axvspan(r[0] - .5, r[-1] + .5, **CORE_AREA, lw=0, zorder=0, label="current core (fitted)" if k == 0 else None)
+                q.plot(cut(x), cut(f), color=BLACK, alpha=.45, lw=1.2, label="RMSF, all residues")
+                q.plot(cut(x), cut(np.where(inside, f, np.nan)), color=KEPT, lw=2, marker="o", ms=3, label="RMSF, current core")
+                q.plot(worst, f[worst], "o", mfc="none", mec=VERMILLION, mew=1.8, ms=10, ls="none", label="highest in the core")
+                q.axhline(cutoff, color=VERMILLION, lw=1.2, ls=(0, (4, 2)), label=f"--core-cutoff {cutoff:g} Å")
+                q.set_ylim(0, top)
+                q.set_ylabel("RMSF (Å)")
+            ax[0].set_title(f"RMSF after fitting on the current core of the first model ({ATOM_LABEL[kind]})")
+            ax[1].set_title(f"Same curves, 0 to 10 × --core-cutoff ({tops[1]:g} Å)")
+            ax[1].set_xlim(-1.5, len(x) + .5)
+            ax[1].set_xticks(ticks)
+            ax[1].set_xticklabels([ens.label(i) for i in ticks])
+            ax[1].set_xlabel("Residue")
+            fig.legend(*ax[0].get_legend_handles_labels(), loc="outside lower center", ncols=5) if matplotlib.__version_info__ >= (3, 7) \
+                else ax[0].legend()
             pdf.savefig(fig)
 
 
