@@ -21,6 +21,19 @@ taken in that frame, without refitting. Two conformers are redundant when RMSD <
                   D = max( RMSD_measured / eps , RMSD_loop1 / eps_flex_loop , ... )
                   and two conformers are redundant when D <= 1.
 
+Suggested regions (--suggest)
+  Prints a suggested core and suggested measured residues, and stops. The same --core-cutoff serves both methods.
+  ca-ca     (default) without superposition: the residue whose CA-CA distances to the others vary most
+            is dropped, until the spread is at most --core-cutoff for all. Core pieces too short to be useful are
+            then dropped too. This is also what a run uses when --core or --measure-rmsd is not given.
+  rmsf      all models are superposed on the first one with all residues, the core residue with the highest RMSF
+            is dropped, and the models are superposed again on the rest, until the highest RMSF in the
+            core is below --core-cutoff. The superposition and the RMSF both use the --atoms chosen.
+            Each step is printed, with the highest, mean and SD of the RMSF over the core residues of that step, and
+            suggest_rmsf.pdf, in the output folder, has one page per step: the RMSF plot on its full scale, and
+            zoomed to 10 x --core-cutoff. To use the result, give it to
+            --core and --measure-rmsd.
+
 Selection (--method)
   cover     (default) the fewest conformers that cover the whole ensemble, found by local
             search and integer programming, then swapped at that size so that no two kept ones are within the
@@ -105,10 +118,12 @@ Output: models/ (relative links to the kept files and to their two AlphaFold 3 .
         its RMSD over all pairs of models, before (all) and after (red) the reduction.
         --sweep writes sweep.log, sweep.csv, sweep.json and the plot sweep instead, and leaves the
         results of a run in the same folder untouched.
+        --suggest rmsf writes suggest_rmsf.pdf and suggest_rmsf.log (the command and all it printed) only, and leaves the rest of the folder untouched.
 Needs : Python 3.9+, numpy, scipy >= 1.9; matplotlib >= 3.5 for the plots
 
 Examples
-  af3_ensemble_dedup.py models/ --start 25 --suggest
+  af3_ensemble_dedup.py models/ --start 25 --suggest ca-ca
+  af3_ensemble_dedup.py models/ --start 25 --suggest rmsf --core-cutoff 0.5
   af3_ensemble_dedup.py models/ --start 25 --core A:36-54+62-85+104-128 --measure-rmsd A:32-144 --sweep
   af3_ensemble_dedup.py models/ --start 25 --core A:36-54+62-85+104-128 --measure-rmsd A:32-144 --sweep 0.1 0.6 0.02 1.15
   af3_ensemble_dedup.py models/ --start 25 --core A:36-54+62-85+104-128 --measure-rmsd A:32-144 --svg -o reduced
@@ -134,6 +149,7 @@ PLOTS = ["rmsf", "map", "map_axes", "map_regions", "phipsi_vendi"]
 OUTPUTS = ["members.csv", "added_back.csv", "contacts.csv", "contact_states.npz", "rmsf.csv", "map.csv", "map_axes.csv", "map_regions.csv", "phipsi_vendi.csv", "windows.csv", "models_metrics.csv", "run.log", "report.json"] + \
           [f"{n}.{e}" for n in PLOTS for e in FORMATS]
 SWEEP_OUTPUTS = ["sweep.csv", "sweep.json", "sweep.log"] + [f"{n}.{e}" for n in ("sweep", "sweep_vendi") for e in FORMATS]  # sweep_vendi: from earlier versions, only to be cleared
+SUGGEST_PDF, SUGGEST_LOG = SUGGEST_OUTPUTS = ["suggest_rmsf.pdf", "suggest_rmsf.log"]
 SWEEP_EPS = [0.1, 0.13, 0.15, 0.2, 0.25, 0.3, 0.4, 0.5, 0.75, 1.0]      # --sweep rows, the --eps values
 SWEEP_FLEX = [0.5, 0.75, 1, 1.5, 2, 3]                                   # --sweep columns, the --eps-flex-loop values
 MAP_GAP = 1.5  # A; on the map, the main group is the largest set of models linked by RMSD steps no longer than this (default of --main-group-gap)
@@ -450,17 +466,67 @@ def rigid_residues(ens, cutoff):
     return set(keep.tolist())
 
 
+def outside_core(ens, core):
+    """The stretches outside the core, bridging core pieces of one or two residues, and whether each reaches a chain end"""
+    ends = {i for i in range(len(ens.res)) if i in (0, len(ens.res) - 1)
+            or ens.res[i - 1][0] != ens.res[i][0] or ens.res[i + 1][0] != ens.res[i][0]}
+    return [(set(r), bool(ends & set(r))) for r in runs(set(range(len(ens.res))) - core, gap=2)]
+
+
 def suggest_regions(ens, cutoff, min_run=3):
     """Suggested core, and the floppy chain ends. Everything else is internal and is measured by default."""
     core, tails = rigid_residues(ens, cutoff), set()
-    ends = {i for i in range(len(ens.res)) if i in (0, len(ens.res) - 1)
-            or ens.res[i - 1][0] != ens.res[i][0] or ens.res[i + 1][0] != ens.res[i][0]}
-    for r in runs(set(range(len(ens.res))) - core, gap=2):
-        if ends & set(r):
-            tails.update(r)
-        if ends & set(r) or len(r) >= min_run:
-            core -= set(r)
+    for r, end in outside_core(ens, core):
+        if end:
+            tails |= r
+        if end or len(r) >= min_run:
+            core -= r
     return core, tails
+
+
+def rmsf_steps(ens, kind, cutoff):
+    """Superpose all models on the first one, drop the core residue with the highest RMSF, and again, until the highest is
+    below cutoff (A) or only 3 residues are left. Yields the core (sorted indices) and the RMSF of every residue at each step."""
+    use = ens.atoms(range(len(ens.res)), kind)
+    rid, Y, core = ens.rid[use], ens.X, np.arange(len(ens.res))
+    count = np.bincount(rid, minlength=len(ens.res))
+    if (count == 0).any():
+        sys.exit(f"--suggest rmsf: {ens.ranges(np.where(count == 0)[0])} has none of the --atoms {kind} atoms.")
+    if kind != "heavy":
+        Y = Y[:, use]
+    while True:
+        Y = superpose(Y, np.isin(rid, core), rounds=1)  # one round: the reference stays the first model
+        if kind == "heavy":
+            Y = canonical_symmetry(ens, Y)
+        f = np.sqrt(np.bincount(rid, ((Y - Y.mean(0)) ** 2).sum(-1).mean(0), len(count)) / count)
+        yield core, f
+        if f[core].max() < cutoff or len(core) <= 3:
+            return
+        core = np.delete(core, f[core].argmax())
+
+
+def suggest_by_rmsf(ens, kind, cutoff, path, title=None):
+    """Prints the steps of rmsf_steps and plots them in a PDF. Returns the last core, and the floppy chain ends."""
+    print(f"\nRMSF (A) of the core residues, {ATOM_LABEL[kind]}, after superposing on them; the highest is dropped until it is below {cutoff:g} A")
+    try:
+        pm = "±".encode(sys.stdout.encoding or "ascii") and "±"
+    except (UnicodeEncodeError, LookupError):
+        pm = "+/-"  # for a terminal that cannot show it
+    print(f"{'Step_#':>6s}  {'n_res':>5s}  {'highest_rmsf':>12s}  {f'mean_rmsf {pm} sd_rmsf':>{18 + len(pm)}s}  core_residues")
+    steps = []
+    for core, f in rmsf_steps(ens, kind, cutoff):
+        steps.append((core, f))
+        print(f"{len(steps):6d}  {len(core):5d}  {f[core].max():12.3f}  {f[core].mean():9.3f} {pm} {f[core].std():<7.3f}  {ens.ranges(core)}", flush=True)
+    try:
+        plot_rmsf_steps(path, ens, steps, kind, cutoff, title)
+        print(f"\n{len(steps)} pages of RMSF plots written to {path}\n")
+    except ImportError:
+        print("\nmatplotlib is not installed: the RMSF plots were skipped\n")
+    core, f = steps[-1]
+    if f[core].max() >= cutoff:
+        sys.exit(f"No core found: with {len(core)} residues left, the highest RMSF is still {f[core].max():.3g} A; raise --core-cutoff.")
+    core = set(core.tolist())
+    return core, set().union(*(r for r, end in outside_core(ens, core) if end)) - core
 
 
 def superpose(X, fit, rounds=10):
@@ -1207,6 +1273,53 @@ def plot_rmsf(paths, ens, all_, kept, n_kept, core, flex, excl, kind, plddt=None
             fig.savefig(path, dpi=300)
 
 
+def plot_rmsf_steps(path, ens, steps, kind, cutoff, title=None):
+    """One page per step of rmsf_steps, the RMSF of every residue, the current core highlighted, on two scales that are
+    the same on all pages: up to the highest RMSF of all steps, and up to 10 x cutoff."""
+    import matplotlib
+    from matplotlib.backends.backend_pdf import PdfPages
+    from matplotlib.figure import Figure
+    x = np.arange(len(ens.res))
+    starts = [i for i in x if i and ens.res[i][0] != ens.res[i - 1][0]]
+    cut = lambda v: np.insert(np.asarray(v, float), starts, np.nan)
+    num = [int(re.sub(r"[A-Za-z]", "", r[1])) for r in ens.res]
+    step = next(s for s in (5, 10, 20, 50, 100, 200, 500, 1000) if len(x) / s <= 14 or s == 1000)
+    ticks = [i for i in x if num[i] % step == 0]
+    tops = 1.05 * max(f.max() for _, f in steps) or 1, 10 * cutoff if cutoff > 0 else 1
+    heads = []
+    for k, (core, f) in enumerate(steps):
+        worst = core[f[core].argmax()]
+        after = "below the cutoff: final core" if f[worst] < cutoff else "dropped next" if k + 1 < len(steps) else "cutoff not reached"
+        heads.append([f"Step {k + 1} of {len(steps)}: {len(core)} core residues, RMSF {f[core].mean():.3f} ± {f[core].std():.3f} Å (mean ± SD); "
+                      f"highest {f[worst]:.3f} Å at residue {ens.label(worst)}, {after}", *textwrap.wrap(f"Core: {ens.ranges(core)}", 170)])
+    tall = max(map(len, heads))  # the same room on every page, so that the plot does not move from one to the next
+    with matplotlib.rc_context(STYLE), PdfPages(path) as pdf:
+        for (core, f), head in zip(steps, heads):
+            fig = Figure(figsize=SCREEN, layout="constrained")
+            page_title(fig, title, "\n".join(head + [" "] * (tall - len(head))))
+            ax = fig.subplots(2, 1, sharex=True)
+            inside = np.isin(x, core)
+            worst = core[f[core].argmax()]
+            for q, top in zip(ax, tops):
+                for k, r in enumerate(runs(core)):
+                    q.axvspan(r[0] - .5, r[-1] + .5, **CORE_AREA, lw=0, zorder=0, label="current core (fitted)" if k == 0 else None)
+                q.plot(cut(x), cut(f), color=BLACK, alpha=.45, lw=1.2, label="RMSF, all residues")
+                q.plot(cut(x), cut(np.where(inside, f, np.nan)), color=KEPT, lw=2, marker="o", ms=3, label="RMSF, current core")
+                q.plot(worst, f[worst], "o", mfc="none", mec=VERMILLION, mew=1.8, ms=10, ls="none", label="highest in the core")
+                q.axhline(cutoff, color=VERMILLION, lw=1.2, ls=(0, (4, 2)), label=f"--core-cutoff {cutoff:g} Å")
+                q.set_ylim(0, top)
+                q.set_ylabel("RMSF (Å)")
+            ax[0].set_title(f"RMSF after fitting on the current core of the first model ({ATOM_LABEL[kind]})")
+            ax[1].set_title(f"Same curves, 0 to 10 × --core-cutoff ({tops[1]:g} Å)")
+            ax[1].set_xlim(-1.5, len(x) + .5)
+            ax[1].set_xticks(ticks)
+            ax[1].set_xticklabels([ens.label(i) for i in ticks])
+            ax[1].set_xlabel("Residue")
+            fig.legend(*ax[0].get_legend_handles_labels(), loc="outside lower center", ncols=5) if matplotlib.__version_info__ >= (3, 7) \
+                else ax[0].legend()
+            pdf.savefig(fig)
+
+
 def plot_map(paths, panels, tag, main, best=None, metric=None, page=None, regions=None):
     """panels: list of (title, mask, xy, share); main: which models belong to the main group. The colour tells the group, the
     marker what became of the model. best: the best ranked model by that metric, given a star.
@@ -1463,20 +1576,21 @@ def sweep_values(spec, fail, limit=120, places=3):
 
 
 # ---------------------------------------------------------------- output folder
-def check_out(out, overwrite, files, sweep=False):
-    """Stops before any work if the output folder cannot be used. A sweep and a run can share a folder:
-    each only ever replaces its own files, and only with --overwrite."""
+def check_out(out, overwrite, files, sweep=False, suggest=False):
+    """Stops before any work if the output folder cannot be used. A sweep, a run and the plots of --suggest rmsf can
+    share a folder: each only ever replaces its own files, and only with --overwrite."""
     if not os.path.lexists(out):
         return
     if not os.path.isdir(out):
         sys.exit(f"{out} is not a folder.")
-    here = {f for f in ("report.json", "sweep.json") if os.path.isfile(os.path.join(out, f))}
+    here = {f for f in ("report.json", "sweep.json", *SUGGEST_OUTPUTS) if os.path.isfile(os.path.join(out, f))}
     if os.listdir(out) and not here:
-        sys.exit(f"{out} was not written by this program (no report.json or sweep.json), so it will not be used; choose another output folder.")
-    if ("sweep.json" if sweep else "report.json") in here and not overwrite:
-        sys.exit(f"{out} already holds the results of a {'sweep' if sweep else 'run'}; choose another output folder, or add --overwrite.")
+        sys.exit(f"{out} was not written by this program (no report.json, sweep.json or {SUGGEST_LOG}), so it will not be used; choose another output folder.")
+    marks, what = (SUGGEST_OUTPUTS, "--suggest rmsf") if suggest else (["sweep.json"], "a sweep") if sweep else (["report.json"], "a run")
+    if here & set(marks) and not overwrite:
+        sys.exit(f"{out} already holds the results of {what}; choose another output folder, or add --overwrite.")
     root = os.path.realpath(out)
-    if not sweep and any(os.path.commonpath([root, os.path.realpath(f)]) == root for f in files):
+    if not sweep and not suggest and any(os.path.commonpath([root, os.path.realpath(f)]) == root for f in files):
         sys.exit(f"{out} contains the input models, so it will not be overwritten.")
 
 
@@ -1555,9 +1669,10 @@ def write_metrics(path, names, values, near, keep):
 
 
 # ---------------------------------------------------------------- regions
-def choose_regions(ens, core_text, measure_text, flex_text, cutoff):
-    """Returns core, measured (flexible loops included), list of flexible loops."""
-    core, tails = suggest_regions(ens, cutoff) if not (core_text and measure_text) else (set(), set())
+def choose_regions(ens, core_text, measure_text, flex_text, cutoff, suggested=None):
+    """Returns core, measured (flexible loops included), list of flexible loops.
+    suggested: the core and the floppy chain ends, when not those of suggest_regions."""
+    core, tails = suggested or (suggest_regions(ens, cutoff) if not (core_text and measure_text) else (set(), set()))
     if core_text:
         core = ens.parse(core_text)
     flex = [] if flex_text.lower() == "none" else ens.segments(flex_text)
@@ -1606,7 +1721,9 @@ class Log:
     def __exit__(self, kind, value, trace):
         sys.stdout, sys.stderr = self.streams
         if self.fh:
-            if kind:
+            if kind and issubclass(kind, SystemExit):
+                self.write(f"{value}\n" if isinstance(value.code, str) else "")  # as on screen, where Python prints it last
+            elif kind:
                 self.write("".join(traceback.format_exception(kind, value, trace)))
             self.fh.close()
 
@@ -1634,7 +1751,8 @@ def run(argv, log):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter, allow_abbrev=False)
     p.add_argument("input", nargs="+", help="folder, glob or files (.cif/.pdb), or one multi-model .pdb")
     p.add_argument("-o", "--out", default="dedup_out", help="output folder (default dedup_out)")
-    p.add_argument("--overwrite", action="store_true", help="replace the results of an earlier run in the output folder; with --sweep, those of an earlier sweep only")
+    p.add_argument("--overwrite", action="store_true", help="replace the results of an earlier run in the output folder; with --sweep, those of an earlier sweep only; "
+                   "with --suggest rmsf, the earlier suggest_rmsf.pdf and suggest_rmsf.log only")
     number = p.add_mutually_exclusive_group()
     number.add_argument("--start", metavar="N", help="number given to residue 1 of the files, for input ranges and all output: 25 renumbers chain A only, "
                         "A:25,B:3 the chains named; --start 25 does what --offset 24 does")
@@ -1648,7 +1766,8 @@ def run(argv, log):
                    "each segment separate, e.g. A:86-103 (default: none)")
     p.add_argument("--eps-flex-loop", type=float, help="threshold for each --flex-loops segment, A RMSD in the core frame (default 1.0)")
     p.add_argument("--atoms", choices=ATOMSETS, default="backbone", help="ca | backbone (N,CA,C; default) | bb_extended (N,CA,C,O,CB) | heavy")
-    p.add_argument("--core-cutoff", type=float, default=0.5, help="A, spread of CA-CA distances allowed in the suggested core (default 0.5)")
+    p.add_argument("--core-cutoff", type=float, default=0.5, help="A, spread of CA-CA distances allowed in the suggested core, or, with "
+                   "--suggest rmsf, the RMSF below which all core residues must be (default 0.5)")
     p.add_argument("--method", choices=["cover", "farthest", "minimax"], default="cover",
                    help="cover: the fewest models that cover the ensemble, by local search and integer programming, then spread out (default); "
                         "farthest: farthest-point picking, stopped at the threshold, nested but larger; "
@@ -1674,7 +1793,10 @@ def run(argv, log):
     p.add_argument("--png", action="store_true", help="write the plots as PNG (the default when none of --png, --svg and --pdf is given)")
     p.add_argument("--svg", action="store_true", help="write the plots as SVG, with the text editable in Inkscape or Illustrator")
     p.add_argument("--pdf", action="store_true", help="write the plots as PDF; several of these options write several formats")
-    p.add_argument("--suggest", action="store_true", help="print the regions that would be used and stop")
+    p.add_argument("--suggest", nargs="?", const="ca-ca", choices=["ca-ca", "rmsf"],
+                   help="print the suggested regions and stop. ca-ca (default): from the spread of CA-CA distances, as in a run without --core; "
+                        "rmsf: by superposing on the first model and dropping the residue with the highest RMSF, repeatedly, "
+                        "each step being printed, and plotted in suggest_rmsf.pdf. See the description above")
     p.add_argument("--sweep", nargs="*", metavar="V",
                    help="print the models kept, diversity retained, evenness and Vendi score over a range of thresholds, save them in --out as "
                         "sweep.csv, sweep.json and a plot, and stop; the main group is also scored alone if some models stand apart. With no values, --eps runs over "
@@ -1692,6 +1814,8 @@ def run(argv, log):
         p.error("--eps-flex-loop has no effect without --flex-loops")
     asked = any(q.split("=")[0] == "--prefer-rank" for q in argv)
     a.eps_flex_loop = 1.0 if a.eps_flex_loop is None else a.eps_flex_loop
+    if a.suggest == "rmsf" and a.core:
+        p.error("--suggest rmsf looks for the core, so it cannot be used with --core")
     if a.main_group_gap <= 0:
         p.error("--main-group-gap must be positive")
     if a.vendi_width <= 0:
@@ -1712,13 +1836,23 @@ def run(argv, log):
     n = len(ens.X)
     print(f"{n} models, {len(ens.res)} residues, {len(ens.keys)} protein heavy atoms")
 
-    core, measured, flex = choose_regions(ens, a.core, a.measure_rmsd, a.flex_loops, a.core_cutoff)
+    suggested = None
+    if a.suggest == "rmsf":
+        check_out(a.out, a.overwrite, ens.files, suggest=True)
+        for f in SUGGEST_OUTPUTS:
+            if os.path.exists(os.path.join(a.out, f)):
+                os.remove(os.path.join(a.out, f))
+        os.makedirs(a.out, exist_ok=True)
+        log.open(os.path.join(a.out, SUGGEST_LOG))
+        suggested = suggest_by_rmsf(ens, a.atoms, a.core_cutoff, os.path.join(a.out, SUGGEST_PDF), a.title)
+    core, measured, flex = choose_regions(ens, a.core, a.measure_rmsd, a.flex_loops, a.core_cutoff, suggested)
     excl = set(range(len(ens.res))) - core - measured
+    eps_text = lambda eps: "" if a.suggest else f", eps {eps:g} A" if sweep is None else ", eps swept"
     how = lambda given: "given" if given else "suggested"
     print(f"core (superposition)   {ens.ranges(core)}  [{how(a.core)}]")
-    print(f"measured (RMSD)        {ens.ranges(measured)}  [{how(a.measure_rmsd)}], " + (f"eps {a.eps:g} A" if sweep is None else "eps swept"))
+    print(f"measured (RMSD)        {ens.ranges(measured)}  [{how(a.measure_rmsd)}]" + eps_text(a.eps))
     for r in flex:
-        print(f"  flexible loop        {ens.ranges(r)}  compared separately, " + (f"eps {a.eps_flex_loop:g} A" if sweep is None else "eps swept"))
+        print(f"  flexible loop        {ens.ranges(r)}  compared separately" + eps_text(a.eps_flex_loop))
     if core - measured:
         print(f"core but not measured  {ens.ranges(core - measured)}")
     print(f"excluded               {ens.ranges(excl) or '-'}")

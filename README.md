@@ -30,8 +30,11 @@ If AlphaFold 3's `*_summary_confidences.json` files are beside the models, the m
 The residue ranges below are examples only. They use the PyMOL style.
 
 ```
-# show the regions that the program suggests, and stop
-python af3_ensemble_dedup.py models/ --suggest
+# show the regions that the program suggests, from CA-CA distances, and stop
+python af3_ensemble_dedup.py models/ --suggest ca-ca
+
+# the same from the RMSF, with a plot of each step in dedup_out/suggest_rmsf.pdf
+python af3_ensemble_dedup.py models/ --suggest rmsf
 
 # compare a range of thresholds before choosing one
 python af3_ensemble_dedup.py models/ --core A:36-54+62-85+104-128 --measure-rmsd A:32-144 --sweep
@@ -44,6 +47,8 @@ python af3_ensemble_dedup.py models/ --core A:36-54+62-85+104-128 --measure-rmsd
 | Option | Purpose |
 | --- | --- |
 | `--core` | residues used to superpose the models (default: suggested by the program) |
+| `--suggest` | print suggested regions and stop: `ca-ca` (default) or `rmsf`, see below |
+| `--core-cutoff` | how rigid the suggested core must be, in Å (default 0.5) |
 | `--measure-rmsd` | residues used to compute the RMSD (default: all except the floppy chain ends) |
 | `--eps` | RMSD threshold, in Å (default 0.3) |
 | `--flex-loops`, `--eps-flex-loop` | very flexible regions, compared separately with their own threshold |
@@ -54,6 +59,13 @@ python af3_ensemble_dedup.py models/ --core A:36-54+62-85+104-128 --measure-rmsd
 | `--sweep` | compare thresholds instead of reducing the ensemble |
 
 `python af3_ensemble_dedup.py --help` describes all the options, the methods and the scores.
+
+### Suggested regions
+
+- `--suggest ca-ca` drops the residue whose CA-CA distances to the others vary most, until the spread is at most `--core-cutoff` for all. It needs no superposition, and is what a run uses when `--core` or `--measure-rmsd` is not given.
+- `--suggest rmsf` superposes all models on the first one, drops the core residue with the highest RMSF and superposes again, until the highest RMSF in the core is below `--core-cutoff`. The superposition and the RMSF both use the `--atoms` chosen. Each step is printed (number of core residues, their highest RMSF, their mean RMSF ± SD, and the core residues) and plotted on its own page of `suggest_rmsf.pdf`, on the full scale and zoomed to 10 × `--core-cutoff`. The date, the command and all that was printed are saved in `suggest_rmsf.log`. To use the result, give it to `--core` and `--measure-rmsd`.
+
+The two cutoffs are different quantities, so the same value does not give the same core.
 
 ## Output
 
