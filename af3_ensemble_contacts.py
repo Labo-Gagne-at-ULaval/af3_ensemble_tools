@@ -16,6 +16,7 @@ Only heavy atoms are used, so the models can be read as AlphaFold 3 wrote them; 
   2. The ensemble: an interaction is counted once per model and pair of residues, whatever the atoms, and its frequency is the
      percentage of models that have it. The frequency at a second cutoff is given beside, to show how much it depends on the
      choice: 6.0 A for salt bridges (PIC) and 4.0 A for hydrophobic interactions (PLIP).
+     The names of the columns carry the cutoff they were computed with, e.g. n_models_4.0A, percent_4.0A and percent_6.0A.
      Frequencies describe what AlphaFold 3 samples, not thermodynamic populations.
   3. --compare: the difference between the frequencies of two analysed ensembles. When they share no model, a 95%
      interval is computed by resampling whole seeds (1000 times), as the models of one seed may not be independent.
@@ -55,6 +56,11 @@ PAIR = ["chain_1", "number_1", "residue_1", "chain_2", "number_2", "residue_2"]
 OUTPUTS = ["salt_bridges.csv", "hydrophobic.csv", "salt_bridges_per_model.csv", "hydrophobic_per_model.csv", "models.csv",
            "compare_salt_bridges.csv", "compare_hydrophobic.csv", "report.json", "run.log"]
 KINDS = {"salt": ("salt bridges", "salt_bridges", SALT), "hydrophobic": ("hydrophobic interactions", "hydrophobic", PAIR)}
+
+
+def in_name(cutoff):
+    """The cutoff as it is written in the names of columns: 4.0A, 3.6A, 3.75A"""
+    return f"{cutoff:.1f}A" if round(cutoff, 1) == cutoff else f"{cutoff:g}A"
 
 
 def shortest(x, one, two, rid, reach, cutoff, allowed):
@@ -132,11 +138,13 @@ def analyse(args, log):
         i, j, p, q, d, count = (np.concatenate(v) for v in zip(*(f[w] for f in found)))
         has, second = d <= cutoff[kind], d <= SECOND[kind]
         code = i * N + j
+        used = in_name(cutoff[kind])
+        other = [f"percent_{in_name(SECOND[kind])}"] if SECOND[kind] != cutoff[kind] else []
         rows, freq = [], []
         for c in np.unique(code[has]):
             all_ = np.where(code == c)[0]; ks = all_[has[all_]]
             a, b = divmod(int(c), N)
-            row = [*ens.res[a], *ens.res[b], abs(a - b) if chain[a] == chain[b] else "", len(ks), percent(len(ks), n), percent(second[all_].sum(), n)] + spread(d[ks])
+            row = [*ens.res[a], *ens.res[b], abs(a - b) if chain[a] == chain[b] else "", len(ks), percent(len(ks), n)] + ([percent(second[all_].sum(), n)] if other else []) + spread(d[ks])
             if kind == "salt":
                 atoms = collections.Counter(f"{ens.name[q[k]]}-{ens.name[p[k]]}" for k in ks)
                 row += [" ".join(t for t, _ in atoms.most_common())]
@@ -146,7 +154,7 @@ def analyse(args, log):
                 row += [f"{count[ks].mean():.1f}"]
             rows.append(row + [f"{min(plddt[a], plddt[b]):.1f}" if plddt is not None else ""])
             freq.append(len(ks) / n)
-        write_csv(os.path.join(args.out, stem + ".csv"), columns + ["separation", "n_models", "percent", f"percent_within_{SECOND[kind]:g}A"]
+        write_csv(os.path.join(args.out, stem + ".csv"), columns + ["separation", f"n_models_{used}", f"percent_{used}"] + other
                   + [f"distance_{s}" for s in ("mean", "sd", "min", "max")]
                   + ((["closest_atoms"] + (["percent_with_hbond"] if bonded is not None else [])) if kind == "salt" else ["atom_pairs_mean"]) + ["lowest_plddt"], rows)
         write_csv(os.path.join(args.out, stem + "_per_model.csv"), ["model"] + columns + ["atom_1", "atom_2", "distance", "atom_pairs"],
@@ -157,7 +165,7 @@ def analyse(args, log):
               f"{second.sum() / n:.1f} at {SECOND[kind]:g} A")
         print(f"{len(rows)} different ones: {(f >= .9).sum()} in 90% of the models or more, {((f >= .1) & (f < .9)).sum()} in 10-90%, {(f < .1).sum()} in fewer than 10%")
         report[stem] = {"different": len(rows), "per_model": float(t.mean())}
-    write_csv(os.path.join(args.out, "models.csv"), ["model", "seed", "n_salt_bridges", "n_hydrophobic"],
+    write_csv(os.path.join(args.out, "models.csv"), ["model", "seed", *(f"n_{stem}_{in_name(cutoff[k])}" for k, (_, stem, _) in KINDS.items())],
               [[m, s or "", int(totals["salt"][k]), int(totals["hydrophobic"][k])] for k, (m, s) in enumerate(zip(names, seeds))])
     settings = {"salt_cutoff": args.salt_cutoff, "his": args.his, "hydrophobic_cutoff": args.hydrophobic_cutoff, "separation": args.separation,
                 "excluded": ens.ranges(out) if out else None}
@@ -172,9 +180,9 @@ def compare(args, log):
     print(f"Cutoffs: {s['salt_cutoff']:g} A for salt bridges, {s['hydrophobic_cutoff']:g} A for hydrophobic interactions")
     both.explain()
     show = lambda k: f"{k[0]}:{k[2]}{k[1]} - {k[3]}:{k[5]}{k[4]}"
-    for (what, stem, columns), ta, tb in zip(KINDS.values(), both.ta, both.tb):
+    for (what, stem, columns), ta, tb, cutoff in zip(KINDS.values(), both.ta, both.tb, (s["salt_cutoff"], s["hydrophobic_cutoff"])):
         key = lambda t: tuple(t[c] for c in columns)
-        both.table(presence(both.ma, ta, key), presence(both.mb, tb, key), 3, what, columns, f"compare_{stem}.csv", show)
+        both.table(presence(both.ma, ta, key), presence(both.mb, tb, key), 3, what, columns, f"compare_{stem}.csv", show, f"_{in_name(cutoff)}")
     both.save()
 
 

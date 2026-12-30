@@ -540,12 +540,13 @@ class Comparison:
         print(f"{self.shared} models are in both, so only the differences are given" if self.shared else
               "No model in common: 95% intervals from whole seeds resampled 1000 times" if self.interval else "A single seed: no interval can be computed")
 
-    def table(self, a, b, step, what, header, path, show=None):
-        """Writes and prints the frequencies in both, from presence(). step: where the second residue starts in the keys"""
+    def table(self, a, b, step, what, header, path, show=None, unit=""):
+        """Writes and prints the frequencies in both, from presence(). step: where the second residue starts in the keys;
+        unit: added to the names of the two columns of percentages"""
         A, B, interval, order = self.A, self.B, self.interval, self.order
         keys = sorted(a.keys() | b.keys(), key=lambda k: (order[k[0], k[1]], order[k[step], k[step + 1]], k))
         if not keys:
-            write_csv(os.path.join(self.args.out, path), header + [f"percent_{A}", f"percent_{B}", "difference"], [])
+            write_csv(os.path.join(self.args.out, path), header + [f"percent_{A}{unit}", f"percent_{B}{unit}", "difference"], [])
             print(f"\nNo {what} in either ensemble")
             return
         Fa, Fb = (np.stack([v.get(k, np.zeros(len(m), bool)) for k in keys]) for v, m in ((a, self.ma), (b, self.mb)))
@@ -558,7 +559,7 @@ class Comparison:
             lo, hi = np.percentile(resample(self.mb, Fb, rng) - resample(self.ma, Fa, rng), [2.5, 97.5], axis=1)
             extra = ["difference_low95", "difference_high95"]
             rows = [r + [f"{x:+.1f}", f"{y:+.1f}"] for r, x, y in zip(rows, lo, hi)]
-        write_csv(os.path.join(self.args.out, path), header + [f"percent_{A}", f"percent_{B}", "difference"] + extra, rows)
+        write_csv(os.path.join(self.args.out, path), header + [f"percent_{A}{unit}", f"percent_{B}{unit}", "difference"] + extra, rows)
         print(f"\n{len(keys)} {what}: {((fa > 0) & (fb > 0)).sum()} in both ensembles, {(fb == 0).sum()} only in {A}, {(fa == 0).sum()} only in {B}")
         print(f"Mean absolute difference {np.abs(change).mean():.1f} points; {(np.abs(change) >= 20).sum()} {what} differ by 20 points or more"
               + (f", {((lo > 0) | (hi < 0)).sum()} have an interval that excludes 0" if interval else ""))

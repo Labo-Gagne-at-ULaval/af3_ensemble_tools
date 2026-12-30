@@ -127,7 +127,7 @@ python af3_ensemble_contacts.py --compare ct_full ct_reduced -o ct_compare
 | Salt bridge | side-chain O of Asp or Glu, to Lys NZ or Arg NE, NH1, NH2 | 4.0 Å, [Barlow & Thornton (1983)](https://doi.org/10.1016/S0022-2836%2883%2980079-5) | `--salt-cutoff` |
 | Hydrophobic | side-chain C or S atoms of Ala, Val, Leu, Ile, Met, Phe, Trp, Pro, Tyr | 5.0 Å, as in [PIC](https://doi.org/10.1093/nar/gkm423) | `--hydrophobic-cutoff` |
 
-- `salt_bridges.csv` and `hydrophobic.csv`: one line per pair of residues, with the percentage of models that have the interaction, the same at a second cutoff, and the shortest distance
+- `salt_bridges.csv` and `hydrophobic.csv`: one line per pair of residues, with the percentage of models that have the interaction, the same at a second cutoff, and the shortest distance. The column names carry the cutoff, e.g. `n_models_4.0A` and `percent_4.0A`
 - `salt_bridges_per_model.csv`, `hydrophobic_per_model.csv` and `models.csv`: every interaction of every model, and their number in each model
 - `compare_salt_bridges.csv` and `compare_hydrophobic.csv`: with `--compare`, both frequencies and their difference
 
