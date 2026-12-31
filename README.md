@@ -87,7 +87,7 @@ AlphaFold 3 writes no hydrogens, so they are added first, once, with [UCSF Chime
 python chimerax_addh_hbonds.py models
 ```
 
-The models with hydrogens go to `models_H/`. An interrupted run is resumed with the same command. If ChimeraX is not found, give its path with `--chimerax`.
+The models with hydrogens go to `models_H/`. An interrupted run is resumed with the same command. Several ChimeraX run at the same time, one per core and 8 at most (`--jobs`). If ChimeraX is not found, give its path with `--chimerax`.
 
 ```
 # the full ensemble, then only the models kept by af3_ensemble_dedup.py
