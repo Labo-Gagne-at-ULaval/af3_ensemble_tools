@@ -55,6 +55,7 @@ python af3_ensemble_dedup.py models/ --core A:36-54+62-85+104-128 --measure-rmsd
 | `--atoms` | `ca`, `backbone` (N, CA, C; default), `bb_extended` (N, CA, C, O, CB) or `heavy` |
 | `--method` | `cover` (default, fewest models), `farthest` or `minimax` |
 | `--phipsi`, `--contacts` | add back models that hold otherwise lost local states |
+| `--keep-interactions` | add back models so that no measured hydrogen bond, salt bridge or hydrophobic interaction is lost, see below |
 | `--start` | number given to residue 1 of the files |
 | `--sweep` | compare thresholds instead of reducing the ensemble |
 
@@ -66,6 +67,24 @@ python af3_ensemble_dedup.py models/ --core A:36-54+62-85+104-128 --measure-rmsd
 - `--suggest rmsf` superposes all models on the first one, drops the core residue with the highest RMSF and superposes again, until the highest RMSF in the core is below `--core-cutoff`. The superposition and the RMSF both use the `--atoms` chosen. Each step is printed (number of core residues, their highest RMSF, their mean RMSF ± SD, and the core residues) and plotted on its own page of `suggest_rmsf.pdf`, on the full scale and zoomed to 10 × `--core-cutoff`. The date, the command and all that was printed are saved in `suggest_rmsf.log`. To use the result, give it to `--core` and `--measure-rmsd`.
 
 The two cutoffs are different quantities, so the same value does not give the same core.
+
+### Keeping the measured interactions
+
+`--keep-interactions` uses what the scripts below measured in the full ensemble. Run them first, with their output in one folder, then reduce the ensemble:
+
+```
+python af3_ensemble_hbonds.py models_H/ -o interactions_full_ensemble/hbonds
+python af3_ensemble_contacts.py models/ -o interactions_full_ensemble/contacts
+python af3_ensemble_asa.py models/ -o interactions_full_ensemble/asa
+
+python af3_ensemble_dedup.py models/ --keep-interactions interactions_full_ensemble -o reduced
+```
+
+Each hydrogen bond, salt bridge and hydrophobic interaction between measured residues then has a kept model where it is formed, and one where it is not, if the ensemble has both. The fewest models are added back for this. `interactions.csv` lists how often each one is formed in the full and reduced ensembles.
+
+- The folder may hold only some of these results; the program says which are missing and uses the others.
+- `--interaction-min-count N` ignores what is seen in fewer than N models. The default is 1, so everything is kept, because how often a state is seen in an AlphaFold 3 ensemble says little about its importance.
+- It can be combined with `--phipsi` and `--contacts`. When the folder has the ASA, `--contacts` ignores the side-chain contacts of surface residues, those with a relative ASA above 25% in all the models. `--exposed-contacts` keeps them.
 
 ## Output
 
