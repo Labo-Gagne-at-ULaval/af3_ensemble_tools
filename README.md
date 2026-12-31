@@ -89,6 +89,12 @@ python chimerax_addh_hbonds.py models
 
 The models with hydrogens go to `models_H/`. An interrupted run is resumed with the same command. Several ChimeraX run at the same time, one per core and 8 at most (`--jobs`). If ChimeraX is not found, give its path with `--chimerax`.
 
+If you add the hydrogens with another program, **the bonds to hydrogen must have their nuclear length (N-H about 1.01 Å)**. ChimeraX makes them so, and the Mills & Dean limits assume it. Reduce and Reduce2 make shorter bonds by default (electron-cloud length, N-H 0.86 Å), with which hydrogen bonds are missed. Ask them for nuclear lengths: `-Nuclear` for Reduce, `use_neutron_distances=True` for Reduce2:
+
+```bash
+mmtbx.reduce2 model.cif use_neutron_distances=True output.filename=model_H.cif
+```
+
 ```
 # the full ensemble, then only the models kept by af3_ensemble_dedup.py
 python af3_ensemble_hbonds.py models_H/ -o hb_full

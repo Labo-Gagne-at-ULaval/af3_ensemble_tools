@@ -4,7 +4,10 @@ Hydrogen bonds of an ensemble of AlphaFold 3 models of one protein, and how ofte
 Two ensembles analysed this way can then be compared.
 
 The models must hold hydrogens, which AlphaFold 3 does not write: add them first with UCSF ChimeraX and
-chimerax_addh_hbonds.py, or with another program. Only their positions are used here, whatever placed them.
+chimerax_addh_hbonds.py, or with another program. Their positions are used as they are, so the bonds to hydrogen MUST
+have their nuclear length, N-H about 1.01 A, as ChimeraX makes them and as the limits of Mills & Dean assume. Reduce and
+Reduce2 make shorter bonds by default (electron-cloud length, N-H 0.86 A), with which hydrogen bonds are missed: ask them
+for nuclear lengths, with -Nuclear for Reduce and use_neutron_distances=True for mmtbx.reduce2.
 
   1. Each model: a donor N, O or S that carries a hydrogen, and an acceptor O or N of another residue, form a
      bond when they meet the limits of --definition:
@@ -635,7 +638,8 @@ def prepare(args, program="af3_ensemble_hbonds", outputs=OUTPUTS):
 
 def run(argv, log):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter, allow_abbrev=False)
-    p.add_argument("input", nargs="*", help="folder, glob or files (.cif/.pdb) with hydrogens, or one multi-model .pdb. In a folder that also holds "
+    p.add_argument("input", nargs="*", help="folder, glob or files (.cif/.pdb) with hydrogens, or one multi-model .pdb. The bonds to "
+                   "hydrogen must have their nuclear length (N-H about 1.01 A), see above. In a folder that also holds "
                    "the models without hydrogens, only the files whose name ends in _H are read")
     p.add_argument("-o", "--out", default="hbonds_out", help="output folder (default hbonds_out)")
     p.add_argument("--overwrite", action="store_true", help="replace the results of an earlier run in the output folder")
