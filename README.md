@@ -168,7 +168,7 @@ python af3_ensemble_phipsi.py models/ --only dedup_out/models -o pp_reduced
 python af3_ensemble_phipsi.py --compare pp_full pp_reduced -o pp_compare
 ```
 
-- `phipsi.csv`: one line per residue, with the circular mean, circular SD and range of phi and psi, and the percentage of models in each region of the Ramachandran plot
+- `phipsi.csv`: one line per residue, with the circular mean, circular SD, range and entropy of phi and psi, and the percentage of models in each region of the Ramachandran plot
 - `phi_per_model.csv` and `psi_per_model.csv`: each angle, with one line per model and one column per residue
 - `models.csv`: the number of residues of each model in each region
 - `compare_phipsi.csv`: with `--compare`, the values of both ensembles, the shift of the means, and the percentage of models that change region
@@ -181,6 +181,8 @@ The regions are those of the ABEGO classification ([Wintjens et al. 1996](https:
 | B | below 0 | all others | extended |
 | G | 0 or above | -100 to 100 | left-handed helix |
 | E | 0 or above | all others | extended, mostly glycine |
+
+The entropy is the Shannon entropy (in nats) of a histogram, for phi, for psi and for the two together. It is 0 when all models are in the same bin, 0.69 for two equally frequent conformations, and 3.18 when an angle takes all values (6.36 for the two together). The bins are 15° wide (`--entropy-bin`), and the column names carry the width, e.g. `phi_entropy_15deg`.
 
 `--exclude` leaves residues out of the results. `--start` and `--offset` renumber the residues, as in `af3_ensemble_dedup.py`.
 

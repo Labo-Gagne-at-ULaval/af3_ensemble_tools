@@ -9,7 +9,15 @@ Two ensembles analysed this way can then be compared.
      summed unit vectors, and their SD is sqrt(-2 ln R), R being the length of the mean vector (Mardia & Jupp, Directional
      Statistics, 2000), as in scipy.stats.circmean and circstd. The range is that of the smallest arc that holds all models.
      A mean says little when a residue has two conformations: see the regions.
-  3. Regions of the Ramachandran plot: the percentage of models in each of the four regions of the ABEGO classification
+  3. Entropy: how widely the angles are spread, whatever the number of conformations, which mean and SD do not show. It is the
+     Shannon entropy, -sum p ln p, of a histogram with bins of --entropy-bin (15 degrees, 24 bins for the full turn), for phi,
+     for psi, and for the two together (phipsi, 24 x 24 bins). It has no unit (nats); multiply by R for J/mol/K.
+       0            all models in the same bin        ln 2 = 0.69   two conformations, equally frequent
+       ln 24 = 3.18 spread over the full turn         2 ln 24 = 6.36 the same for phi and psi together
+     A few models find fewer of the bins than many do, which lowers the entropy: (occupied bins - 1) / 2N is added for that
+     (Miller-Madow). And a residue that sits on the edge of a bin would seem to have two conformations, so the entropy is the
+     mean over 5 positions of the bins, 5 x 5 for the two angles together. Compare values of the same bin width only.
+  4. Regions of the Ramachandran plot: the percentage of models in each of the four regions of the ABEGO classification
      (Wintjens et al., J. Mol. Biol. 1996, 255, 235), with the limits used in Rosetta. They cover the whole plot:
        A  phi < 0,  psi from -75 to 50     right-handed helix
        B  phi < 0,  all other psi          extended: beta strand, polyproline II
@@ -19,15 +27,16 @@ Two ensembles analysed this way can then be compared.
      The fifth class of ABEGO, a cis peptide bond, is given apart: percent_cis is the percentage of models in which the bond
      before the residue is cis (omega within 90 degrees of 0).
      Frequencies describe what AlphaFold 3 samples, not thermodynamic populations.
-  4. --compare: the shift of the mean phi and psi (the shorter way round), and region_change, the percentage of the models that
+  5. --compare: the shift of the mean phi and psi (the shorter way round), the difference in entropy, and region_change, the percentage of the models that
      would have to change region for the two ensembles to agree. When they share no model, a 95% interval of each shift is
      computed by resampling whole seeds (1000 times), as the models of one seed may not be independent. With many residues,
      about 1 interval in 20 excludes 0 by chance alone.
+     No interval is given for the entropy, which resampling itself would lower.
      When they share models, as a reduced ensemble does with the full one, no interval is given: it would mean nothing.
 
 Input : single-model .cif/.pdb files (folder or glob), or one multi-model .pdb, with or without hydrogens.
         All models must hold the same protein heavy atoms in the same order. Ligands and ions are ignored.
-Output: phipsi.csv         one line per residue: mean, SD and range of phi and psi, and percentage of models in each region
+Output: phipsi.csv         one line per residue: mean, SD, range and entropy of phi and psi, and percentage of models in each region
         phi_per_model.csv, psi_per_model.csv   each angle, one line per model and one column per residue
         models.csv         the models, their seed and their number of residues in each region
         report.json, run.log   settings, and all that the program printed
@@ -76,6 +85,27 @@ def arc(v):
     return 360 - np.diff(np.concatenate([v, v[:1] + 360]), axis=0).max(0)
 
 
+def entropy(angles, width, positions=5):
+    """Shannon entropy (nats) of the histogram of one angle, or of several together (list of arrays, models x residues), for each residue"""
+    n, count = angles[0].shape
+    bins, step = round(360 / width), width / positions
+    # the bin of each angle, for each position of the bins
+    at = [[((v + 180 + k * step) % 360 // width).astype(int) % bins for k in range(positions)] for v in [np.nan_to_num(v) for v in angles]]
+    total = np.zeros(count)
+    grids = [(k,) for k in range(positions)] if len(angles) == 1 else [(k, q) for k in range(positions) for q in range(positions)]
+    cells = bins ** len(angles)
+    for grid in grids:
+        code = at[0][grid[0]] if len(angles) == 1 else at[0][grid[0]] * bins + at[1][grid[1]]
+        h = np.bincount((code + np.arange(count) * cells).ravel(), minlength=count * cells).reshape(count, cells) / n
+        total += -(h * np.log(np.where(h > 0, h, 1))).sum(1) + ((h > 0).sum(1) - 1) / (2 * n)
+    total = np.minimum(total / len(grids), np.log(cells))
+    return np.where(np.isnan(np.sum(angles, axis=0)).any(0), np.nan, total)
+
+
+def entropies(phi, psi, width):
+    return {"phi": entropy([phi], width), "psi": entropy([psi], width), "phipsi": entropy([phi, psi], width)}
+
+
 def cis_bonds(ens):
     """True where the peptide bond before the residue is cis; models x residues"""
     CA, C, N = ens.atom("CA"), ens.atom("C"), ens.atom("N")
@@ -115,14 +145,17 @@ def analyse(args, log):
     defined = (where >= 0).all(0)
     plddt = ens.residue_plddt(np.arange(n), "heavy")
     stats = [(*circular(v), arc(v)) for v in (phi, psi)]
+    spread = entropies(phi, psi, args.entropy_bin)
+    unit = f"entropy_{args.entropy_bin:g}deg"
     rows = []
     for k, i in enumerate(kept):
         row = [*ens.res[i]]
         for mean, sd, width in stats:
             row += [number(mean[k]), number(sd[k]) if n > 1 else "", number(width[k])]
+        row += [number(v[k], 2) for v in spread.values()]
         row += [REGIONS[share[:, k].argmax()]] + [f"{v:.1f}" for v in share[:, k]] if defined[k] else [""] * 5
         rows.append(row + [percent(cis[:, k].sum(), n) if i and ens.res[i - 1][0] == ens.res[i][0] else "", f"{plddt[i]:.1f}" if plddt is not None else ""])
-    write_csv(os.path.join(args.out, "phipsi.csv"), RESIDUE + [f"{a}_{s}" for a in ("phi", "psi") for s in ("mean", "sd", "range")] + ["main_region"]
+    write_csv(os.path.join(args.out, "phipsi.csv"), RESIDUE + [f"{a}_{s}" for a in ("phi", "psi") for s in ("mean", "sd", "range")] + [f"{a}_{unit}" for a in spread] + ["main_region"]
               + [f"percent_{q}" for q in REGIONS] + ["percent_cis", "plddt"], rows)
     label = [":".join(ens.res[i]) for i in kept]
     for f, V in (("phi_per_model.csv", phi), ("psi_per_model.csv", psi)):
@@ -140,11 +173,11 @@ def analyse(args, log):
         print("Cis peptide bond before: " + ", ".join(f"{show(ens.res[kept[k]])} ({percent(cis[:, k].sum(), n)}%)" for k in often))
     if n > 1:
         most = np.fmax(stats[0][1], stats[1][1])
-        print("Residues whose angles vary most (circular mean ± SD, and % of the models in A/B/G/E):")
+        print("Residues whose angles vary most (circular mean ± SD, entropy of phi and psi together, % of the models in A/B/G/E):")
         for k in np.argsort(-most, kind="stable")[:10]:
             print(f"  {show(ens.res[kept[k]]):<10} phi {number(stats[0][0][k], 0) or '-':>4} ± {number(stats[0][1][k], 0) or '-':<4} psi {number(stats[1][0][k], 0) or '-':>4} ± {number(stats[1][1][k], 0) or '-':<4}"
-                  + ("  " + "/".join(f"{v:.0f}" for v in share[:, k]) if defined[k] else ""))
-    settings = {"regions": "ABEGO", "excluded": ens.ranges(out) if out else None}
+                  + (f"  {spread['phipsi'][k]:.2f}  " + "/".join(f"{v:.0f}" for v in share[:, k]) if defined[k] else ""))
+    settings = {"regions": "ABEGO", "entropy_bin": args.entropy_bin, "excluded": ens.ranges(out) if out else None}
     save_report(args.out, {"program": PROGRAM, "kind": "ensemble", "n_models": n, "n_seeds": len({s for s in seeds if s}), "settings": settings,
                            "residues": ens.res, "residues_per_region": dict(zip(REGIONS, map(float, counts)))})
 
@@ -174,10 +207,10 @@ def compare(args, log):
     _, psi = load("psi_per_model.csv")
     cells = [c.split(":") for c in columns]
 
-    def add(name, values, sign=""):
+    def add(name, values, sign="", places=1):
         header.append(name)
         for c, v in zip(cells, values):
-            c.append(number(v, 1, sign))
+            c.append(number(v, places, sign))
 
     for what, pair in (("phi", phi), ("psi", psi)):
         (ma, sa), (mb, sb) = (circular(v) for v in pair)
@@ -195,6 +228,11 @@ def compare(args, log):
             add(f"{what}_shift_low95", lo, "+"); add(f"{what}_shift_high95", hi, "+")
             out = (lo > 0) | (hi < 0)
             clear = out if clear is None else clear | out
+    width = both.ra["settings"]["entropy_bin"]
+    ea, eb = (entropies(a, b, width) for a, b in zip(phi, psi))
+    for what in ea:
+        name = f"{what}_entropy_{width:g}deg"
+        add(f"{name}_{both.A}", ea[what], places=2); add(f"{name}_{both.B}", eb[what], places=2); add(f"{name}_difference", eb[what] - ea[what], "+", 2)
     states = [regions(a, b) for a, b in zip(phi, psi)]
     share = [np.array([np.where((w >= 0).all(0), 100 * (w == q).mean(0), np.nan) for q in range(4)]) for w in states]
     change = np.abs(share[1] - share[0]).sum(0) / 2
@@ -207,6 +245,11 @@ def compare(args, log):
     print(f"\nMean phi or psi shifted by 20 degrees or more: {(moved >= 20).sum()} of {len(moved)} residues"
           + (f"; {clear.sum()} residues have an interval of phi or psi that excludes 0" if both.interval else ""))
     print(f"20% of the models or more in another region: {(np.nan_to_num(change) >= 20).sum()} residues")
+    more = np.nan_to_num(eb["phipsi"] - ea["phipsi"])
+    print(f"Entropy of phi and psi together ({width:g} degree bins), mean over the residues: {np.nanmean(ea['phipsi']):.2f} -> {np.nanmean(eb['phipsi']):.2f}")
+    print(f"Largest changes of entropy ({both.A} -> {both.B}):")
+    for k in np.argsort(-np.abs(more), kind="stable")[:10]:
+        print(f"  {show(cells[k]):<10} {ea['phipsi'][k]:.2f} -> {eb['phipsi'][k]:.2f}")
     print(f"Largest changes of region ({both.A} -> {both.B}, % of the models in A/B/G/E):")
     text = lambda v: "/".join(f"{x:.0f}" for x in v)
     for k in np.argsort(-np.nan_to_num(change), kind="stable")[:10]:
@@ -225,6 +268,7 @@ def run(argv, log):
     p.add_argument("--only", metavar="WHAT", help="analyse only these models of the input: a folder that holds models of the same names, such as "
                    "dedup_out/models, or a text file with one name per line. A final _H in the names does not matter")
     p.add_argument("--exclude", metavar="RANGES", help="residues left out of the results, PyMOL style, e.g. A:190-206 for a tag")
+    p.add_argument("--entropy-bin", type=float, default=15, metavar="DEG", help="width of the bins of the entropy (default 15); 360 must be a multiple of it")
     renumber = p.add_mutually_exclusive_group()
     renumber.add_argument("--start", metavar="N", help="number given to residue 1 of the files, for input ranges and all output: 25 renumbers chain A only, "
                         "A:25,B:3 the chains named; --start 25 does what --offset 24 does")
@@ -235,6 +279,8 @@ def run(argv, log):
         p.error("give either models to analyse, or --compare and two output folders")
     if args.names and not args.compare:
         p.error("--names goes with --compare")
+    if not 1 <= args.entropy_bin <= 180 or abs(360 / args.entropy_bin - round(360 / args.entropy_bin)) > 1e-6:
+        p.error("--entropy-bin must divide 360 exactly, and be from 1 to 180")
     began = time.time()
     prepare(args, PROGRAM, OUTPUTS)
     os.makedirs(args.out, exist_ok=True)
