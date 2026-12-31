@@ -37,16 +37,21 @@ Output: hbonds.csv            one line per bond: frequencies, distances and angl
         distances.csv, distances_per_model.csv  with --distance
         report.json, run.log  settings, and all that the program printed
         --compare writes compare_hbonds.csv, compare_residues.csv, report.json and run.log
-Needs : Python 3.9+, numpy, scipy >= 1.9, and af3_ensemble_dedup.py in the same folder
+        --png, --svg, --pdf add plots: hbonds_map (which residues are bonded), hbonds_amides (how often each backbone N-H is bonded),
+        hbonds_variable (the bonds nearest to 50%), hbonds_fingerprint (bonds that come and go together); with --compare,
+        compare_hbonds and compare_residues
+Needs : Python 3.9+, numpy, scipy >= 1.9, matplotlib >= 3.5 for the plots, and af3_ensemble_dedup.py and af3_ensemble_plots.py in the same folder
 
 Examples
   af3_ensemble_hbonds.py models_H/ -o hb_full
+  af3_ensemble_hbonds.py models_H/ -o hb_full --overwrite --png --title "Full ensemble"
   af3_ensemble_hbonds.py models_H/ --only dedup_out/models -o hb_reduced
   af3_ensemble_hbonds.py --compare hb_full hb_reduced -o hb_compare
   af3_ensemble_hbonds.py models_H/ --start 25 --exclude A:190-206 --distance A:156:SG A:55:ND1 -o hb_full
 """
 import argparse, collections, csv, glob, json, os, re, sys, time
 from af3_ensemble_dedup import ACCEPTORS, DONORS, Ensemble, Log, MAX_THREADS, _cif_columns, _pdb_columns, pmap
+from af3_ensemble_plots import add_options, check_options, draw, plot_files
 import numpy as np
 from scipy.spatial import cKDTree
 
@@ -55,7 +60,7 @@ ROTATABLE = {("SER", "OG"), ("THR", "OG1"), ("TYR", "OH"), ("LYS", "NZ"), ("CYS"
 EQUIVALENT = {("ASP", "OD1"): "OD*", ("ASP", "OD2"): "OD*", ("GLU", "OE1"): "OE*", ("GLU", "OE2"): "OE*", ("ARG", "NH1"): "NH*", ("ARG", "NH2"): "NH*"}
 DEFINITIONS = ["relaxed", "strict", "baker-hubbard"]
 OUTPUTS = ["hbonds.csv", "hbonds_residues.csv", "hbonds_per_model.csv", "models.csv", "distances.csv", "distances_per_model.csv",
-           "compare_hbonds.csv", "compare_residues.csv", "report.json", "run.log"]
+           "compare_hbonds.csv", "compare_residues.csv", "report.json", "run.log"] + plot_files("af3_ensemble_hbonds")
 SULPHUR = 0.43      # A, added to the distance limits for a sulphur: C=S less C=O in Table 5
 REACH = 3.75        # A, no published limit is longer than this between donor and acceptor (3.30 + SULPHUR)
 BH_DISTANCE, BH_ANGLE = 2.5, 120.
@@ -650,6 +655,7 @@ def run(argv, log):
     p.add_argument("--distance", nargs=2, action="append", metavar=("ATOM", "ATOM"), help="also give the distance between two heavy atoms in all models, bonded or not, "
                    "e.g. --distance A:156:SG A:55:ND1; can be repeated")
     p.add_argument("--check", metavar="FOLDER", help="also compare the bonds with the lists that chimerax_addh_hbonds.py saved in this folder")
+    add_options(p)
     p.add_argument("--threads", type=int, default=min(MAX_THREADS, os.cpu_count() or 1), help=f"processes (default: all cores, {MAX_THREADS} at most)")
     args = p.parse_args(argv)
     if bool(args.input) == bool(args.compare):
@@ -658,6 +664,7 @@ def run(argv, log):
         p.error("--names goes with --compare")
     if min(args.dist_tol, args.angle_tol) < 0:
         p.error("--dist-tol and --angle-tol cannot be negative")
+    check_options(p, args)
     began = time.time()
     prepare(args)
     os.makedirs(args.out, exist_ok=True)
@@ -666,6 +673,7 @@ def run(argv, log):
             os.remove(os.path.join(args.out, f))
     log.open(os.path.join(args.out, "run.log"))
     (compare if args.compare else analyse)(args, log)
+    draw(args, "af3_ensemble_hbonds")
     print(f"\nResults in {args.out}/ ({time.time() - began:.0f} s)")
 
 
