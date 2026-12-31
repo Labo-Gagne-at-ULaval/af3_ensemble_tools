@@ -81,11 +81,13 @@ Results go to `dedup_out/`, or to the folder given with `-o`. The main files are
 
 `af3_ensemble_hbonds.py` lists the hydrogen bonds of an ensemble, full or reduced, with the percentage of models that have each one, and compares two ensembles.
 
-AlphaFold 3 writes no hydrogens, so they are added first, once, with [UCSF ChimeraX](https://www.cgl.ucsf.edu/chimerax/). ChimeraX itself must start the script, and the quotes go around the script and its arguments together:
+AlphaFold 3 writes no hydrogens, so they are added first, once, with [UCSF ChimeraX](https://www.cgl.ucsf.edu/chimerax/). The script finds ChimeraX and starts it by itself:
 
 ```
-chimerax --nogui --exit --script "chimerax_addh_hbonds.py models models_H"
+python chimerax_addh_hbonds.py models
 ```
+
+The models with hydrogens go to `models_H/`. An interrupted run is resumed with the same command. If ChimeraX is not found, give its path with `--chimerax`.
 
 ```
 # the full ensemble, then only the models kept by af3_ensemble_dedup.py
