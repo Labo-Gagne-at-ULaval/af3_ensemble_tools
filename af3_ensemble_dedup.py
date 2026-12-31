@@ -60,6 +60,18 @@ Models added back (--phipsi, --contacts)
   pair counts as a hydrogen-bond state when no kept model has the same hydrogen bonding there (a bond formed,
   or broken), and as a contact state otherwise. added_back.csv lists all that each added model restores.
 
+Measured interactions (--keep-interactions)
+  --keep-interactions FOLDER uses the results of af3_ensemble_hbonds.py, af3_ensemble_contacts.py and af3_ensemble_asa.py, run
+  before on the same models. FOLDER holds their output folders, whatever their names; those that are missing are not used.
+  Every hydrogen bond, salt bridge and hydrophobic interaction between measured residues then has a kept model where it is formed,
+  and one where it is not, if the ensemble has both. The fewest models are added back for this, together with those of --phipsi
+  and --contacts, which are not needed for it. interactions.csv gives how often each one is formed, before and after.
+  --interaction-min-count N leaves out what is seen in fewer than N models (default 1: everything is kept). How often a state is
+  seen in an AlphaFold 3 ensemble says little about its importance, so raise it only when many models are added for noise.
+  With the relative ASA in FOLDER, --contacts ignores the side-chain contacts of surface residues: those where at least one residue
+  is exposed (by the limit of af3_ensemble_asa.py, 25%) in all the models. A residue that is buried in one of them still counts, and
+  so do all hydrogen bonds. --exposed-contacts keeps the ignored ones too.
+
 Scores, printed at the end and in report.json
   Distances are in units of the threshold, so 1.0 is the threshold itself, and the similarity
   of two conformers is exp(-distance): 1 for identical, 0.37 at the threshold.
@@ -106,7 +118,7 @@ Input : single-model .cif/.pdb files (folder or glob), or one multi-model .pdb.
 Output: models/ (relative links to the kept files and to their two AlphaFold 3 .json files,
         filename_confidences.json and filename_summary_confidences.json; a multi-model
         .pdb is written out instead), run.log (the command and all it printed), members.csv, added_back.csv
-        (with --phipsi or --contacts), report.json, rmsf.csv, map.csv, map_axes.csv
+        (with --phipsi, --contacts or --keep-interactions), interactions.csv (with --keep-interactions), report.json, rmsf.csv, map.csv, map_axes.csv
         (how much each residue contributes to the two axes of the map, in %) and phipsi_vendi.csv, plus the
         plots rmsf, map, map_axes and phipsi_vendi (PNG by default; --png, --svg and --pdf choose the formats).
         models_metrics.csv has one line per kept model: how many models it represents (itself included), and its
@@ -128,6 +140,7 @@ Examples
   af3_ensemble_dedup.py models/ --start 25 --core A:36-54+62-85+104-128 --measure-rmsd A:32-144 --sweep 0.1 0.6 0.02 1.15
   af3_ensemble_dedup.py models/ --start 25 --core A:36-54+62-85+104-128 --measure-rmsd A:32-144 --svg -o reduced
   af3_ensemble_dedup.py models/ --start 25 --measure-rmsd A:32-144 --flex-loops A:86-103 --eps-flex-loop 1.0 --phipsi 90 --contacts -o reduced
+  af3_ensemble_dedup.py models/ --start 25 --keep-interactions interactions_full_ensemble -o reduced
 """
 import argparse, collections, csv, glob, json, multiprocessing, multiprocessing.connection, os, re, shlex, shutil, sys, textwrap, time, traceback
 from concurrent.futures import ThreadPoolExecutor
@@ -146,7 +159,7 @@ BACKBONE = {"N", "CA", "C", "O", "OXT"}
 ATOMSETS = {"ca": {"CA"}, "backbone": {"N", "CA", "C"}, "bb_extended": {"N", "CA", "C", "O", "CB"}, "heavy": None}
 FORMATS = ["png", "svg", "pdf"]
 PLOTS = ["rmsf", "map", "map_axes", "map_regions", "phipsi_vendi"]
-OUTPUTS = ["members.csv", "added_back.csv", "contacts.csv", "contact_states.npz", "rmsf.csv", "map.csv", "map_axes.csv", "map_regions.csv", "phipsi_vendi.csv", "windows.csv", "models_metrics.csv", "run.log", "report.json"] + \
+OUTPUTS = ["members.csv", "added_back.csv", "interactions.csv", "contacts.csv", "contact_states.npz", "rmsf.csv", "map.csv", "map_axes.csv", "map_regions.csv", "phipsi_vendi.csv", "windows.csv", "models_metrics.csv", "run.log", "report.json"] + \
           [f"{n}.{e}" for n in PLOTS for e in FORMATS]
 SWEEP_OUTPUTS = ["sweep.csv", "sweep.json", "sweep.log"] + [f"{n}.{e}" for n in ("sweep", "sweep_vendi") for e in FORMATS]  # sweep_vendi: from earlier versions, only to be cleared
 SUGGEST_PDF, SUGGEST_LOG = SUGGEST_OUTPUTS = ["suggest_rmsf.pdf", "suggest_rmsf.log"]
@@ -158,8 +171,9 @@ SWAPS = {"PHE": [("CD1", "CD2"), ("CE1", "CE2")], "TYR": [("CD1", "CD2"), ("CE1"
          "ASP": [("OD1", "OD2")], "GLU": [("OE1", "OE2")], "ARG": [("NH1", "NH2")]}
 DONORS = {("ARG", "NE"), ("ARG", "NH1"), ("ARG", "NH2"), ("ASN", "ND2"), ("GLN", "NE2"), ("HIS", "ND1"), ("HIS", "NE2"),
           ("LYS", "NZ"), ("SER", "OG"), ("THR", "OG1"), ("TRP", "NE1"), ("TYR", "OH")}
-PHIPSI, CONTACTS, HBONDS = 0, 1, 2      # why a model is added back
-REASONS = ["phipsi", "contacts", "hbonds"]
+PHIPSI, CONTACTS, HBONDS, SALT, HYDROPHOBIC = range(5)  # why a model is added back
+REASONS = ["phipsi", "contacts", "hbonds", "salt_bridges", "hydrophobic"]
+REASON_TEXT = ["phi/psi", "contacts", "hydrogen bonds", "salt bridges", "hydrophobic interactions"]
 CONTACT, SC_HBOND, BB_HBOND = 1, 2, 4   # the bits of a residue pair's state, 0 being apart
 STATE_BITS = [("sidechain_contact", CONTACT), ("sidechain_hbond", SC_HBOND), ("backbone_hbond", BB_HBOND)]
 ACCEPTORS = {("ASN", "OD1"), ("ASP", "OD1"), ("ASP", "OD2"), ("GLN", "OE1"), ("GLU", "OE1"), ("GLU", "OE2"),
@@ -1020,6 +1034,76 @@ def contact_rows(P, S, min_count):
     return (np.array(rows) if rows else np.zeros((0, len(next(iter(P.values()))) if P else 0), bool)), lost, kind
 
 
+class Measured:
+    """The interactions of --keep-interactions: rows holds, for each, True for the models that have it"""
+    def __init__(self, text, ens, residues):
+        import af3_ensemble_query as query  # here: it imports this program
+        results = query.Results(text, argparse.Namespace(start=None, offset=0), [])
+        mine = [(c, name) for c, _, name in ens.res]
+        if mine != [(c, name) for (c, _), name in results.res.items()]:
+            sys.exit(f"--keep-interactions: the results in {text} do not have the same residues as the models. If they were made with --exclude, run them again without it.")
+        self.other_numbers = [(c, q) for c, q, _ in ens.res] != list(results.res)
+        at = {r: k for k, r in enumerate(results.res)}
+        names = [query.plain(m) for m in ens.names]
+        place = {}
+        for program, part in results.parts.items():
+            if program == "af3_ensemble_phipsi":
+                continue
+            missing = [m for m in names if m not in part.at]
+            if missing:
+                sys.exit(f"--keep-interactions: {len(missing)} of the {len(names)} models are not in {part.folder}, e.g. {missing[0]}. Run {program}.py on all the models.")
+            place[program] = [part.at[m] for m in names]
+        self.exposed, self.limit = None, results.limit()
+        if "af3_ensemble_asa" in place:
+            self.exposed = np.array([results.exposed[r][place["af3_ensemble_asa"]].all() for r in results.res])  # in all the models
+        self.items, self.rows, self.unmeasured = [], [], 0  # items: (kind, residue, atom, residue, atom), the atoms for hydrogen bonds only
+        kinds = {"salt": SALT, "hbond": HBONDS, "hydrophobic": HYDROPHOBIC}
+        for key, v in results.found.items():
+            i, j = at[v.a], at[v.b]
+            has = v.has[place["af3_ensemble_hbonds" if key[0] == "hbond" else "af3_ensemble_contacts"]]
+            if not {i, j} <= residues:
+                self.unmeasured += bool(has.any())
+            elif has.any():
+                self.items.append((kinds[key[0]], i, (v.atoms or ("", ""))[0], j, (v.atoms or ("", ""))[1])); self.rows.append(has)
+        self.used = {}  # {kind: definition}
+        if "af3_ensemble_hbonds" in place:
+            self.used[HBONDS] = results.parts["af3_ensemble_hbonds"].settings["definition"]
+        if "af3_ensemble_contacts" in place:
+            cutoffs = results.parts["af3_ensemble_contacts"].settings
+            self.used[SALT], self.used[HYDROPHOBIC] = f"{cutoffs['salt_cutoff']:g} A", f"{cutoffs['hydrophobic_cutoff']:g} A"
+        self.missing = [t for p, t in (("af3_ensemble_hbonds", "hydrogen bonds"), ("af3_ensemble_contacts", "salt bridges and hydrophobic interactions"),
+                                       ("af3_ensemble_asa", "ASA")) if p not in place]
+
+    def name(self, item, ens):
+        kind, i, x, j, y = item
+        side = lambda r, atom: f"{ens.res[r][2]}{ens.label(r)}" + (f".{atom}" if atom else "")
+        return f"{side(i, x)}-{side(j, y)}"
+
+    def lost(self, S, min_count, ens):
+        """As contact_rows: one row per interaction that no kept model S has, or that they all have while other models do not"""
+        rows, what, kind = [], [], []
+        for item, has in zip(self.items, self.rows):
+            for state, word in ((has, "formed"), (~has, "not_formed")):
+                if state.sum() >= max(min_count, 1) and not state[S].any():
+                    rows.append(state); kind.append(item[0]); what.append(f"{self.name(item, ens)}({REASONS[item[0]]}_{word})")
+        return np.array(rows).reshape(-1, len(ens.names)).astype(bool), what, kind
+
+    def save(self, path, ens, final):
+        with open(path, "w", newline="") as fh:
+            w = csv.writer(fh)
+            w.writerow(["kind", "definition", "residue_1", "atom_1", "residue_2", "atom_2", "n_models_all", "percent_all", "n_models_reduced", "percent_reduced", "lost"])
+            for (kind, i, x, j, y), has in sorted(zip(self.items, self.rows), key=lambda q: q[0]):
+                kept = has[final]
+                w.writerow([REASONS[kind], self.used[kind], f"{ens.res[i][2]}{ens.label(i)}", x, f"{ens.res[j][2]}{ens.label(j)}", y, has.sum(), f"{100 * has.mean():.1f}",
+                            kept.sum(), f"{100 * kept.mean():.1f}", "formed" if not kept.any() else "not_formed" if kept.all() and not has.all() else ""])
+
+
+def without_exposed(P, exposed):
+    """The states of contact_states without the side-chain contacts of the residues that are exposed, and how many pairs this changes"""
+    out = {k: s & ~np.int8(CONTACT) if exposed[k[0]] or exposed[k[1]] else s for k, s in P.items()}
+    return out, sum(bool((s & CONTACT).any()) and out[k] is not s for k, s in P.items())
+
+
 def added_for(need, kind, added):
     """The kinds of the states that each added model alone restores among the added ones; of all it restores if there is none"""
     kind, R = np.asarray(kind), need[:, added]
@@ -1340,7 +1424,8 @@ def plot_map(paths, panels, tag, main, best=None, metric=None, page=None, region
                        dict(s=size, c=colour if inside else OUTSIDE, marker=marker, edgecolors="white", linewidths=.5))
                       for name, label, colour, marker, size in (
                           ("added_phipsi", "added back for φ/ψ", ADDED, "D", 14), ("added_contacts", "added back for contacts", ORANGE, "^", 26),
-                          ("added_hbonds", "added back for H-bonds", PURPLE, "s", 16), ("several", "added back for several of these", BLACK, "P", 26))
+                          ("added_hbonds", "added back for H-bonds", PURPLE, "s", 16), ("added_salt_bridges", "added back for salt bridges", SKY, "v", 26),
+                          ("added_hydrophobic", "added back for hydrophobic", BLACK, "X", 22), ("several", "added back for several of these", BLACK, "P", 26))
                       for inside in (True, False))):
                 q = (t == name) & (m == inside) & (np.where(mask)[0] != (-1 if best is None else best))  # the best has its star only
                 if q.any():
@@ -1777,6 +1862,11 @@ def run(argv, log):
     p.add_argument("--phipsi", type=float, metavar="DEG", help="add back lost phi/psi states; 90 is a sensible start")
     p.add_argument("--contacts", action="store_true", help="add back lost side-chain contacts and hydrogen bonds, "
                    "backbone-to-backbone hydrogen bonds included")
+    p.add_argument("--keep-interactions", metavar="FOLDER", help="add back models so that no measured hydrogen bond, salt bridge or hydrophobic interaction is lost. "
+                   "FOLDER holds the output folders of af3_ensemble_hbonds.py, af3_ensemble_contacts.py and af3_ensemble_asa.py for these models; those that are "
+                   "missing are not used. They can also be named one by one, with commas and no space. --sweep does not use them. See the description above")
+    p.add_argument("--interaction-min-count", type=int, default=1, metavar="N", help="with --keep-interactions: ignore what is seen in fewer models than this (default 1)")
+    p.add_argument("--exposed-contacts", action="store_true", help="with --contacts and an ASA in --keep-interactions: do not ignore the side-chain contacts of surface residues")
     p.add_argument("--vendi-width", type=float, default=30, metavar="DEG", help="angular width of the phi/psi Vendi score: differences well below it "
                    "do not count as different states (default 30)")
     p.add_argument("--main-group-gap", type=float, default=MAP_GAP, metavar="A", help="the main group is the largest set of models linked by RMSD steps "
@@ -1824,6 +1914,13 @@ def run(argv, log):
         p.error("thresholds must be positive")
     sweep = None if a.sweep is None else sweep_values(a.sweep, p.error)
     a.formats = [f for f in FORMATS if getattr(a, f)] or ["png"]
+    if a.interaction_min_count < 1:
+        p.error("--interaction-min-count must be at least 1")
+    if not a.keep_interactions and (a.interaction_min_count != 1 or a.exposed_contacts):
+        p.error("--interaction-min-count and --exposed-contacts go with --keep-interactions")
+    for top in filter(None, (a.keep_interactions or "").split(",")):
+        if not os.path.isdir(top):
+            p.error(f"--keep-interactions: there is no folder {top}")
     if a.threads < 1:
         p.error("--threads must be at least 1")
     clock, spent = [time.perf_counter()], []
@@ -1878,6 +1975,20 @@ def run(argv, log):
             sys.exit(f"--prefer-rank {a.prefer_rank}: no model has this metric" + (" (the B-factors are not pLDDT values)." if a.prefer_rank == "plddt" else " (from filename_summary_confidences.json)."))
         else:
             print("best model             no ranking_score found, so no model is preferred")
+    found = None
+    if a.keep_interactions and sweep is None:
+        found = Measured(a.keep_interactions, ens, measured)
+        surface = found.exposed is not None and a.contacts and not a.exposed_contacts
+        if not found.used and not (found.exposed is not None and a.contacts):
+            sys.exit(f"--keep-interactions: {a.keep_interactions} has no hydrogen bonds, salt bridges or hydrophobic interactions.")
+        count = collections.Counter(q[0] for q in found.items)
+        print("interactions           " + (", ".join(f"{count[k]} {REASON_TEXT[k]} ({v})" for k, v in found.used.items()) or "none")
+              + f", from {a.keep_interactions}" + (f"; not there: {', '.join(found.missing)}" if found.missing else ""))
+        if found.unmeasured:
+            print(f"                       {found.unmeasured} others involve residues that are not measured, and are not looked at")
+        if found.other_numbers:
+            print("                       their residue numbers are not those of this run; the residues were matched by their order")
+        lap("interactions")
     windows = [] if sweep is None else None
     parts, Y = distances(ens, core, measured, flex, a.atoms, a.window, a.threads, windows)
     R = frame_rmsd(Y[:, ens.atoms(measured, a.atoms)])
@@ -2027,14 +2138,22 @@ def run(argv, log):
         why.append(f"phi/psi states lost at residues {ens.ranges(set(lost)) or '-'}")
     P = None
     if a.contacts:
-        P = states
-        r, lostc, kc = contact_rows(P, S, a.contact_min_count)
+        P = seen = states
+        if found and surface:
+            seen, ignored = without_exposed(P, found.exposed)
+            why.append(f"side-chain contacts of {ignored} residue pairs ignored: at least one residue is exposed (relative ASA above {found.limit:g}%) in all models")
+        r, lostc, kc = contact_rows(seen, S, a.contact_min_count)
         lap("contacts")
         if len(r):
             rows.append(r); kind += kc
             what += [f"{'-'.join(ens.res[i][2] + ens.label(i) for i in pair)}({'+'.join(b for b, v in STATE_BITS if st & v) or 'apart'})" for pair, st in lostc]
         why.append(f"{kc.count(CONTACTS)} contact states and {kc.count(HBONDS)} hydrogen-bond states lost, "
-                   f"of {sum(len(np.unique(s)) for s in P.values())} states in {len(P)} residue pairs")
+                   f"of {sum(len(np.unique(s)) for s in seen.values())} states in {len(P)} residue pairs")
+    if found and found.used:
+        r, w, km = found.lost(S, a.interaction_min_count, ens)
+        rows.append(r); kind += km; what += w
+        why.append("measured interactions lost, formed or not: " + ", ".join(f"{km.count(k)} of {REASON_TEXT[k]}" for k in found.used)
+                   + (f" (seen in {a.interaction_min_count} models or more)" if a.interaction_min_count > 1 else ""))
     need = np.vstack(rows)
     added, reasons = np.array([], int), []
     if len(need):
@@ -2044,7 +2163,7 @@ def run(argv, log):
         reasons = added_for(need, kind, added)
         count = collections.Counter(reasons)
         why.append(f"{len(added)} models added back (at least {alb} needed): "
-                   + ", ".join(f"{c} for {' and '.join(('phi/psi', 'contacts', 'hydrogen bonds')[k] for k in q)}" for q, c in sorted(count.items(), key=lambda q: (len(q[0]), q[0]))))
+                   + ", ".join(f"{c} for {' and '.join(REASON_TEXT[k] for k in q)}" for q, c in sorted(count.items(), key=lambda q: (len(q[0]), q[0]))))
     for w in why:
         print(w)
     final = np.sort(np.r_[S, added]).astype(int)
@@ -2079,9 +2198,9 @@ def run(argv, log):
             for i in final:
                 fh.write(f"MODEL     {i + 1:4d}\n{''.join(ens.blocks[i])}ENDMDL\n")
     else:
-        found = link_models(ens.files, final, os.path.join(a.out, "models"))
-        lost = sum(None in q for q in found)
-        print(f"models/: links to {len(final)} models and {sum(j is not None for q in found for j in q)} .json files"
+        links = link_models(ens.files, final, os.path.join(a.out, "models"))
+        lost = sum(None in q for q in links)
+        print(f"models/: links to {len(final)} models and {sum(j is not None for q in links for j in q)} .json files"
               + (f"; {lost} models lack filename_confidences.json or filename_summary_confidences.json" if lost else ""))
     near = final[D[:, final].argmin(1)]  # every model is represented by the nearest kept one,
     near[final] = final  # and every kept one, added back or not, by itself
@@ -2095,14 +2214,17 @@ def run(argv, log):
     tag = np.full(n, "discarded", object); tag[S] = "shape_set"
     for i, q in zip(added, reasons):
         tag[i] = "added_" + "+".join(REASONS[k] for k in q)
-    if a.phipsi or a.contacts:
+    if a.phipsi or a.contacts or found:
+        given = range(len(REASONS) if found else 3)  # the last two come from the measured interactions only
         with open(os.path.join(a.out, "added_back.csv"), "w", newline="") as fh:
             w = csv.writer(fh)
-            w.writerow(["model", "status"] + [f"{x}_restored" for x in REASONS] + [f"{x}_restored_by_it_alone" for x in REASONS])
+            w.writerow(["model", "status"] + [f"{REASONS[k]}_restored" for k in given] + [f"{REASONS[k]}_restored_by_it_alone" for k in given])
             kinds, alone = np.array(kind, int), need[:, added].sum(1) == 1
             for i in added:
                 w.writerow([ens.names[i], tag[i]] + [" ".join(dict.fromkeys(what[t] for t in np.where(need[:, i] & (kinds == k) & only)[0]))
-                                                     for only in (True, alone) for k in range(len(REASONS))])
+                                                     for only in (True, alone) for k in given])
+    if found and found.used:
+        found.save(os.path.join(a.out, "interactions.csv"), ens, final)
     with open(os.path.join(a.out, "members.csv"), "w", newline="") as fh:
         w = csv.writer(fh)
         w.writerow(["model", "status", "represented_by"] + [f"{k} (A)" for k in parts] + ["clashes"])
@@ -2111,11 +2233,12 @@ def run(argv, log):
     if P is not None:
         with open(os.path.join(a.out, "contacts.csv"), "w", newline="") as fh:
             w = csv.writer(fh)
-            w.writerow(["residue_1", "residue_2"] + [f"{x}_{y}" for y in ("all", "reduced") for x in ["apart"] + [b for b, _ in STATE_BITS]])
+            w.writerow(["residue_1", "residue_2"] + [f"{x}_{y}" for y in ("all", "reduced") for x in ["apart"] + [b for b, _ in STATE_BITS]] + ["sidechain_contact_ignored"] * (seen is not P))
             for (i, j), s in sorted(P.items()):
                 w.writerow([f"{ens.res[i][2]}{ens.label(i)}", f"{ens.res[j][2]}{ens.label(j)}"] +
                            [int(((q & bit) > 0).sum()) if bit else int((q == 0).sum())
-                            for q in (s, s[final]) for bit in [0] + [v for _, v in STATE_BITS]])
+                            for q in (s, s[final]) for bit in [0] + [v for _, v in STATE_BITS]]
+                           + (["yes" if ((s ^ seen[i, j]) & CONTACT).any() else "no"] if seen is not P else []))
         ks = sorted(P)
         np.savez_compressed(os.path.join(a.out, "contact_states.npz"), states=np.array([P[k] for k in ks]).T,
                             pairs=np.array([[f"{ens.res[i][2]}{ens.label(i)}" for i in k] for k in ks]), models=np.array(ens.names),
