@@ -186,17 +186,24 @@ function fail(e) {
 }
 let started = false;
 const start = busy("Loading Python (about 35 MB the first time)…", async () => {
-  worker = new Worker(URL.createObjectURL(new Blob([WORKER], { type: "text/javascript" })), { type: "module" });
-  const broken = new Promise((_, no) => worker.onerror = () => no(Object.assign(new Error("Python could not be loaded. The page needs the internet at each new version, and access to cdn.jsdelivr.net. Check the connection, then reload the page."), { told: true })));
-  broken.catch(() => {});
-  worker.onmessage = ({ data }) => {
-    if (data.say) return $("status").textContent = data.say;
-    const w = waiting.get(data.id); waiting.delete(data.id);
-    data.failed != null ? w.no(new Error(data.failed)) : w.yes(data.value);
-  };
-  try { await Promise.race([send("start", { files: JSON.parse($("scripts").textContent) }), broken]) }
-  catch (e) { if (/fetch|import|network|load/i.test(e.message) && !e.told) { e.message = "Python could not be downloaded from cdn.jsdelivr.net. Check the connection, then reload the page. (" + e.message.slice(0, 150) + ")"; e.told = true } throw e }
-  started = true;
+  const files = JSON.parse($("scripts").textContent);
+  // Chrome refuses a blob: worker in a page opened from the disk, so data: comes first; the other is for browsers that refuse data:
+  const ways = [() => "data:text/javascript;charset=utf-8," + encodeURIComponent(WORKER), () => URL.createObjectURL(new Blob([WORKER], { type: "text/javascript" }))];
+  let problem = "";
+  for (const way of ways) {
+    try {
+      worker = new Worker(way(), { type: "module" });
+      const broken = new Promise((_, no) => worker.onerror = e => { e.preventDefault?.(); no(new Error(e.message || "the worker did not start")) });
+      worker.onmessage = ({ data }) => {
+        if (data.say) return $("status").textContent = data.say;
+        const w = waiting.get(data.id); waiting.delete(data.id);
+        data.failed != null ? w.no(new Error(data.failed)) : w.yes(data.value);
+      };
+      await Promise.race([send("start", { files }), broken]);
+      return started = true;
+    } catch (e) { problem ||= e.message; worker?.terminate(); waiting.clear() }
+  }
+  throw Object.assign(new Error("Python could not be loaded. The page needs the internet and access to cdn.jsdelivr.net, and a recent Chrome, Edge, Firefox or Safari. Check these, then reload the page. (" + problem.trim().split("\n").pop().slice(0, 200) + ")"), { told: true });
 });
 
 // ------------------------------------------------ the two ensembles
