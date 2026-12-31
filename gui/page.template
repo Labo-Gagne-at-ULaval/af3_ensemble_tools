@@ -1,0 +1,475 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AF3 ensemble query</title>
+<style>
+:root { --ink:#1b2430; --soft:#5a6675; --line:#d9dfe6; --bg:#f4f6f8; --card:#fff; --blue:#0072B2; --salt:#D55E00; --hbond:#0072B2; --hydrophobic:#009E73; --mark:#fff3dc; }
+* { box-sizing:border-box }
+[hidden] { display:none !important }
+body { margin:0; font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; color:var(--ink); background:var(--bg); color-scheme:light }
+header { display:flex; gap:16px; align-items:baseline; padding:12px 20px; background:var(--card); border-bottom:1px solid var(--line); flex-wrap:wrap }
+h1 { font-size:18px; margin:0 } h2 { font-size:15px; margin:0 0 8px } h3 { font-size:14px; margin:16px 0 4px }
+#status { color:var(--soft); margin-left:auto } #status.busy::before { content:""; display:inline-block; width:11px; height:11px; margin-right:7px; border:2px solid var(--line); border-top-color:var(--blue); border-radius:50%; animation:turn .8s linear infinite; vertical-align:-1px }
+@keyframes turn { to { transform:rotate(360deg) } }
+@media (prefers-reduced-motion:reduce) { #status.busy::before { animation:none } }
+main { display:grid; grid-template-columns:310px minmax(0,1fr); gap:16px; padding:16px 20px; max-width:1500px; margin:auto }
+@media (max-width:900px) { main { grid-template-columns:minmax(0,1fr) } }
+section, .card { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:14px 16px; margin-bottom:14px }
+label { display:block; margin:8px 0 3px; color:var(--soft); font-size:13px }
+input[type=text], input[type=number], select { font:inherit; padding:5px 8px; border:1px solid #b6c0cb; border-radius:5px; background:#fff; color:inherit; width:100%; min-width:0 }
+button { font:inherit; padding:5px 12px; border:1px solid #b6c0cb; border-radius:5px; background:#fff; color:var(--ink); cursor:pointer }
+button:hover:not(:disabled) { border-color:var(--blue) } button:disabled { opacity:.5; cursor:default }
+button.main { background:var(--blue); border-color:var(--blue); color:#fff }
+button.link { border:0; padding:0; background:none; color:var(--blue); text-align:left } button.link:hover { text-decoration:underline }
+:focus-visible { outline:2px solid var(--blue); outline-offset:1px }
+.row { display:flex; gap:8px; align-items:center; flex-wrap:wrap } .row > input[type=text] { flex:1 1 200px; width:auto }
+.small { font-size:13px; color:var(--soft) } .small p { margin:6px 0 }
+.error { background:#fdeee6; border:1px solid var(--salt); border-radius:6px; padding:8px 12px; margin:10px 0 }
+.note { border-left:3px solid #E69F00; padding:2px 10px; margin:8px 0; font-size:13.5px }
+.modes { display:flex; flex-wrap:wrap; gap:4px 18px; margin-bottom:8px } .modes label { display:flex; gap:6px; margin:0; color:inherit; font-size:15px; align-items:center }
+#split { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:6px 0 10px } #split select { width:auto } #split input { width:80px }
+#strip { margin-top:12px } .chain { display:flex; flex-wrap:wrap; gap:2px 9px; margin:4px 0 }
+.ten { display:inline-block } .ten i { display:block; font:11px/1 system-ui; color:var(--soft); height:12px }
+.ten span { display:flex; gap:1px } .aa { width:17px; height:21px; padding:0; border:0; border-radius:2px; font:12px/21px ui-monospace,Menlo,Consolas,monospace; background:#eef1f4 }
+.aa.on { box-shadow:0 0 0 2px #000; position:relative; z-index:1 }
+.scale { display:inline-block; width:110px; height:10px; border:1px solid var(--line); vertical-align:middle; margin:0 6px }
+.wide { overflow-x:auto } table { border-collapse:collapse; font-size:14px; font-variant-numeric:tabular-nums }
+th, td { padding:3px 12px 3px 0; text-align:right; white-space:nowrap; border-bottom:1px solid #edf0f3 } th { font-weight:600; border-bottom-color:#b6c0cb }
+th.l, td.l { text-align:left } tr.head td { font-weight:600; padding-top:12px; border-bottom-color:#b6c0cb } tr.flag td { background:var(--mark) }
+.dot { display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:6px } .muted { color:var(--soft) }
+#figure img { width:100%; height:auto; display:block; border:1px solid var(--line); border-radius:6px; background:#fff }
+.saves { display:flex; flex-wrap:wrap; gap:8px; margin:12px 0 } code { font:12.5px ui-monospace,Menlo,Consolas,monospace; background:#eef1f4; padding:2px 5px; border-radius:4px; overflow-wrap:anywhere }
+summary { cursor:pointer; color:var(--soft) } .two { display:grid; grid-template-columns:1fr 1fr; gap:8px }
+.count { font-size:13px; margin-top:6px }
+</style>
+</head>
+<body>
+<header>
+  <h1>AF3 ensemble query</h1>
+  <span class="small">Your files stay on this computer: nothing is uploaded.</span>
+  <span id="status" class="busy" role="status">Starting…</span>
+</header>
+<main>
+<div>
+  <section id="ens-A"></section>
+  <section id="ens-B"></section>
+  <section>
+    <details id="settings"><summary>Settings</summary>
+      <label for="offset">Residue numbers: add this to all numbers (offset)</label><input type="number" id="offset" step="1" placeholder="0">
+      <label for="start">or: number of the first residue (start), e.g. 30, or A:30,B:5</label><input type="text" id="start">
+      <div class="small"><p>Leave both empty when the results already have your numbers.</p></div>
+      <label for="change">A change is large from (points)</label><input type="number" id="change" min="0.1" step="any" value="10">
+      <label for="min">Page of one residue: hide interactions in fewer than (% of models)</label><input type="number" id="min" min="0" max="100" step="any" value="1">
+      <label for="top">Rows in the lists of what changes or varies most</label><input type="number" id="top" min="1" step="1" value="15">
+    </details>
+  </section>
+</div>
+<div>
+  <section>
+    <div class="modes" role="radiogroup" aria-label="What to look at">
+      <label><input type="radio" name="mode" value="one" checked> One ensemble</label>
+      <label><input type="radio" name="mode" value="two" disabled> Compare A and B</label>
+      <label><input type="radio" name="mode" value="split"> Split ensemble A in two groups</label>
+    </div>
+    <div id="split" hidden>
+      <span>Models where</span>
+      <select id="split-kind" aria-label="Kind of split">
+        <option value="pair">two residues interact</option><option value="region">a residue is in a phi/psi region</option><option value="exposed">a residue is exposed</option>
+      </select>
+      <input type="text" id="split-1" aria-label="Residue" placeholder="47">
+      <input type="text" id="split-2" aria-label="Second residue" placeholder="67">
+      <select id="split-type" aria-label="Type of interaction">
+        <option value="">salt bridge, else H-bond, else hydrophobic</option><option value="salt">salt bridge</option><option value="hbond">hydrogen bond</option><option value="hydrophobic">hydrophobic</option><option value="any">any of the three</option>
+      </select>
+      <select id="split-region" aria-label="Region" hidden><option value="A">A (helix)</option><option value="B">B (strand)</option><option value="G">G (left-handed)</option><option value="E">E (extended, positive phi)</option></select>
+      <span>against the others</span>
+    </div>
+    <form id="ask" class="row">
+      <input type="text" id="residues" aria-label="Residues" placeholder="47 (one residue), 47 67 (a pair), 47-55 (a range), or empty for the whole protein" autocomplete="off" spellcheck="false">
+      <button class="main" id="go" disabled>Show</button><button type="button" id="whole" disabled>Whole protein</button>
+    </form>
+    <div id="strip" hidden>
+      <div class="row small"><span>Click a residue; Ctrl- or ⌘-click a second one for a pair; Shift-click for a range.</span>
+        <span id="colour-row">Colour: <select id="colour" style="width:auto;padding:1px 4px"><option value="rsa">relative ASA</option><option value="entropy">phi/psi entropy</option><option value="hbond">H-bonds per model</option><option value="salt">salt bridges per model</option><option value="hydrophobic">hydrophobic per model</option></select></span>
+        <span id="scale"></span></div>
+      <div id="sequence"></div>
+    </div>
+  </section>
+  <div id="error" class="error" role="alert" hidden></div>
+  <section id="welcome">
+    <h2>To begin</h2>
+    <p>Under <b>Ensemble A</b>, choose the folder that contains the output folders of the four scripts:
+      <code>af3_ensemble_hbonds.py</code>, <code>af3_ensemble_contacts.py</code>, <code>af3_ensemble_asa.py</code> and <code>af3_ensemble_phipsi.py</code>. It can work with only some of them.</p>
+    <p>Your browser may ask whether to “upload” the files. This only lets the page read them; they are not sent anywhere.</p>
+    <p class="small">The first start downloads Python for the browser (about 35 MB) and needs the internet. Later starts are faster.</p>
+  </section>
+  <section id="answer" hidden>
+    <h2 id="title" style="font-size:19px"></h2>
+    <div id="about" class="small"></div><div id="notes"></div>
+    <div class="wide" id="tables"></div>
+    <div id="legend" class="small"></div>
+    <div id="figure" style="margin-top:14px" hidden></div>
+    <div class="saves" id="saves"></div>
+    <div id="said" class="small"></div>
+    <details style="margin-top:8px"><summary>The same on the command line</summary><p><code id="command"></code></p></details>
+  </section>
+</div>
+</main>
+<script type="application/json" id="scripts">/*SCRIPTS*/</script>
+<script>
+"use strict";
+const PYODIDE = "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/";
+const $ = id => document.getElementById(id);
+const el = (tag, props = {}, ...kids) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(props)) k in e ? e[k] = v : e.setAttribute(k, v); e.append(...kids.filter(k => k != null)); return e };
+const KINDS = { salt: "salt bridge", hbond: "H-bond", hydrophobic: "hydrophobic" };
+
+// ------------------------------------------------ Python, in a worker so that the page never freezes
+const WORKER = `
+import { loadPyodide } from "${PYODIDE}pyodide.mjs";
+let py, ready;
+const steps = {
+  async start({ files }) {
+    py = await loadPyodide({ indexURL: "${PYODIDE}" });
+    postMessage({ say: "Loading numpy, scipy and matplotlib…" });
+    await py.loadPackage(["numpy", "scipy", "matplotlib"], { messageCallback() {} });
+    postMessage({ say: "Preparing the scripts…" });
+    py.FS.mkdirTree("/app");
+    for (const [name, text] of Object.entries(files)) py.FS.writeFile("/app/" + name, text);
+    py.runPython("import sys; sys.path.insert(0, '/app'); import matplotlib; matplotlib.use('agg'); import api");
+    ready = py.globals.get("sys").modules.get("api").call;
+  },
+  async results({ slot, files }) {
+    const top = "/ensembles/" + slot;
+    py.runPython("import shutil; shutil.rmtree('" + top + "', ignore_errors=True)");
+    for (const { name, data } of files) {
+      const path = top + "/" + name;
+      py.FS.mkdirTree(path.slice(0, path.lastIndexOf("/")));
+      py.FS.writeFile(path, new Uint8Array(await data.arrayBuffer()));
+    }
+  },
+  models({ slot, files }) {  // read only when needed
+    const top = "/models/" + slot;
+    if (py.FS.analyzePath(top).exists) py.FS.unmount(top); else py.FS.mkdirTree(top);
+    py.FS.mount(py.FS.filesystems.WORKERFS, { blobs: files }, top);
+    return top;
+  },
+  call({ name, args }) { return ready(name, JSON.stringify(args)) },
+};
+let queue = Promise.resolve();
+onmessage = ({ data }) => { queue = queue.then(async () => {
+  try { postMessage({ id: data.id, value: await steps[data.step](data) }) }
+  catch (e) { postMessage({ id: data.id, failed: String(e.message || e) }) }
+}) };`;
+let worker, last = 0;
+const waiting = new Map();
+function send(step, data) {
+  return new Promise((yes, no) => { waiting.set(++last, { yes, no }); worker.postMessage({ id: last, step, ...data }) });
+}
+async function call(name, args) {
+  const r = JSON.parse(await send("call", { name, args }));
+  if (r.error) { const e = new Error(r.error); e.told = true; throw e }
+  return r.ok;
+}
+let jobs = 0;
+async function busy(text, work) {  // shows what is going on, and any error
+  jobs++; $("status").className = "busy"; $("status").textContent = text;
+  try { return await work() }
+  catch (e) { fail(e) }
+  finally { if (!--jobs) { $("status").className = ""; $("status").textContent = started ? "Ready" : "Not started" } }
+}
+function fail(e) {
+  $("error").hidden = false;
+  $("error").textContent = e.told ? e.message : "Something went wrong in the page. The details: " + String(e.message || e).trim().split("\n").slice(-3).join(" ");
+  if (!e.told) console.error(e);
+}
+let started = false;
+const start = busy("Loading Python (about 35 MB the first time)…", async () => {
+  const files = JSON.parse($("scripts").textContent);
+  // Chrome refuses a blob: worker in a page opened from the disk, so data: comes first; the other is for browsers that refuse data:
+  const ways = [() => "data:text/javascript;charset=utf-8," + encodeURIComponent(WORKER), () => URL.createObjectURL(new Blob([WORKER], { type: "text/javascript" }))];
+  let problem = "";
+  for (const way of ways) {
+    try {
+      worker = new Worker(way(), { type: "module" });
+      const broken = new Promise((_, no) => worker.onerror = e => { e.preventDefault?.(); no(new Error(e.message || "the worker did not start")) });
+      worker.onmessage = ({ data }) => {
+        if (data.say) return $("status").textContent = data.say;
+        const w = waiting.get(data.id); waiting.delete(data.id);
+        data.failed != null ? w.no(new Error(data.failed)) : w.yes(data.value);
+      };
+      await Promise.race([send("start", { files }), broken]);
+      return started = true;
+    } catch (e) { problem ||= e.message; worker?.terminate(); waiting.clear() }
+  }
+  throw Object.assign(new Error("Python could not be loaded. The page needs the internet and access to cdn.jsdelivr.net, and a recent Chrome, Edge, Firefox or Safari. Check these, then reload the page. (" + problem.trim().split("\n").pop().slice(0, 200) + ")"), { told: true });
+});
+
+// ------------------------------------------------ the two ensembles
+const ens = { A: {}, B: {} };
+for (const slot of ["A", "B"]) {
+  const box = $("ens-" + slot), pick = el("input", { type: "file", multiple: true, hidden: true, webkitdirectory: true }), models = pick.cloneNode();
+  models.webkitdirectory = pick.webkitdirectory = true;
+  pick.id = "pick-" + slot; models.id = "models-" + slot;
+  ens[slot].ui = { info: el("div", { className: "count" }), choose: el("div"), models: el("span", { className: "small" }), name: el("input", { type: "text", id: "name-" + slot }) };
+  const ui = ens[slot].ui;
+  ui.more = el("div", { hidden: true }, el("label", { htmlFor: "name-" + slot }, "Name in the tables and figures"), ui.name,
+    el("div", { style: "margin-top:10px" }, el("button", { type: "button", onclick: () => models.click() }, "Choose models…"), " ", ui.models),
+    el("div", { className: "small" }, "Optional: the .cif or .pdb files, to make PyMOL scripts."));
+  box.append(el("h2", {}, `Ensemble ${slot}`, slot == "B" ? el("span", { className: "small", style: "font-weight:400" }, "  optional, to compare") : ""),
+    el("button", { type: "button", className: slot == "A" ? "main" : "", onclick: () => pick.click() }, "Choose results folder…"), pick, models, ui.choose, ui.info, ui.more);
+  pick.onchange = () => { const files = [...pick.files]; pick.value = ""; if (files.length) results(slot, files) };
+  models.onchange = () => { const files = [...models.files]; models.value = ""; if (files.length) mount(slot, files) };
+  ui.name.onchange = () => { if (ens[slot].loaded) read(slot) };
+}
+const path = f => (f.webkitRelativePath || f.name).replaceAll(",", "_");
+
+async function results(slot, files) {
+  const e = ens[slot], keep = files.filter(f => /(^|\/)(report\.json|[^/]+\.csv)$/.test(path(f)));
+  $("error").hidden = true; e.loaded = null; e.ui.choose.replaceChildren(); e.ui.info.textContent = ""; e.ui.more.hidden = true; e.ui.name.value = path(files[0]).split("/")[0]; modes();
+  await start;
+  if (!started) return;
+  await busy(`Reading ensemble ${slot}…`, async () => {
+    await call("unload", { slot });
+    // only the folders with a report.json, so that nothing else of a big folder is read
+    const good = new Set(keep.filter(f => path(f).endsWith("report.json")).map(f => path(f).replace(/[^/]*$/, "")));
+    await send("results", { slot, files: keep.filter(f => good.has(path(f).replace(/[^/]*$/, ""))).map(f => ({ name: path(f), data: f })) });
+    e.programs = await call("scan", { slot });
+    if (e.programs.some(p => p.folders.length > 1)) {  // several results of one program: which ones?
+      e.ui.choose.append(el("p", { className: "small" }, "This folder holds several results. Choose those of this ensemble:"));
+      for (const p of e.programs) {
+        p.select = el("select", { id: `folder-${slot}-${p.program}` }, el("option", { value: "" }, "none"), ...p.folders.map(f => el("option", { value: f.folder }, `${f.label} (${f.models} models)`)));
+        p.select.value = p.folders.length == 1 ? p.folders[0].folder : "";
+        e.ui.choose.append(el("label", { htmlFor: p.select.id }, p.name), p.select);
+      }
+      e.ui.choose.append(el("button", { type: "button", style: "margin-top:8px", onclick: () => read(slot) }, "Read these"));
+      e.ui.more.hidden = false;
+    }
+  });
+  if (e.programs?.length && !e.ui.choose.childElementCount && $("error").hidden) await read(slot);
+}
+
+async function read(slot) {
+  const e = ens[slot], folders = e.programs.map(p => p.select ? p.select.value : p.folders[0].folder).filter(Boolean);
+  $("error").hidden = true;
+  await busy(`Reading ensemble ${slot}…`, async () => {
+    if (!folders.length) throw Object.assign(new Error("Choose at least one folder of results."), { told: true });
+    e.loaded = null; modes();
+    e.loaded = await call("load", { slot, folders, label: e.ui.name.value.trim() || slot, start: $("start").value.trim(), offset: +$("offset").value || 0 });
+    e.ui.info.replaceChildren(el("b", {}, `${e.loaded.models} models`), `, ${e.loaded.residues.length} residues: ${e.loaded.settings.map(s => s.name).join(", ")}`,
+      ...e.loaded.notes.map(t => el("div", { className: "note" }, t)));
+    e.ui.more.hidden = false;
+  });
+  modes();
+  if (e.loaded && !(slot == "B" && !ens.A.loaded)) {
+    if (slot == "B") document.querySelector("[name=mode][value=two]").checked = true, modes();
+    ask(false);
+  }
+}
+async function mount(slot, files) {
+  const keep = files.filter(f => /\.(cif|pdb)$/i.test(f.name)), e = ens[slot];
+  await start;
+  await busy("Listing the models…", async () => {
+    if (!keep.length) throw Object.assign(new Error("There are no .cif or .pdb files in this folder."), { told: true });
+    e.folder = await send("models", { slot, files: keep.map(f => ({ name: path(f), data: f })) });
+    e.ui.models.textContent = `${keep.length} files`;
+  });
+  if (shown) saves(shown);
+}
+
+// ------------------------------------------------ the question
+const mode = () => document.querySelector("[name=mode]:checked").value;
+function modes() {
+  const two = document.querySelector("[name=mode][value=two]");
+  two.disabled = !(ens.A.loaded && ens.B.loaded);
+  if (two.disabled && two.checked) document.querySelector("[name=mode][value=one]").checked = true;
+  $("split").hidden = mode() != "split";
+  const kind = $("split-kind").value;
+  $("split-2").hidden = $("split-type").hidden = kind != "pair"; $("split-region").hidden = kind != "region";
+  $("go").disabled = $("whole").disabled = !ens.A.loaded;
+}
+function question() {
+  const q = { slots: mode() == "two" ? ["A", "B"] : ["A"], residues: $("residues").value.trim(), change: +$("change").value || 10, min: Math.min(100, Math.max(0, +$("min").value || 0)), top: Math.max(1, Math.round(+$("top").value) || 15) };
+  if (mode() == "split") {
+    const a = $("split-1").value.trim(), b = $("split-2").value.trim(), kind = $("split-kind").value;
+    if (!a || kind == "pair" && !b) return null;
+    q.split = kind == "pair" ? [a, b, ...($("split-type").value ? [$("split-type").value] : [])] : [a, kind == "region" ? $("split-region").value : "exposed"];
+  }
+  return q;
+}
+const state = () => ({ mode: mode(), residues: $("residues").value, kind: $("split-kind").value, a: $("split-1").value, b: $("split-2").value, type: $("split-type").value, region: $("split-region").value });
+function restore(s) {
+  const radio = document.querySelector(`[name=mode][value=${s.mode}]`);
+  if (!radio.disabled) radio.checked = true;
+  $("residues").value = s.residues; $("split-kind").value = s.kind; $("split-1").value = s.a; $("split-2").value = s.b; $("split-type").value = s.type; $("split-region").value = s.region;
+  modes();
+}
+let turn = 0, shown = null, colours = null;
+async function ask(remember = true) {
+  modes();
+  $("error").hidden = true;
+  if (!ens.A.loaded) return;
+  const q = question(), mine = ++turn;
+  if (!q) { $("error").hidden = false; $("error").textContent = "Write the residue or residues that separate the models."; return }
+  if (remember) history.pushState(state(), ""); else history.replaceState(state(), "");
+  await busy("Computing…", async () => {
+    sequence(q);
+    const a = await call("ask", q);
+    if (mine != turn) return;
+    shown = { q, a }; answer(a); saves(shown);
+    if (a.kind != "overview") {
+      const f = await call("figure", { q });
+      if (mine != turn) return;
+      $("figure").hidden = false;
+      $("figure").replaceChildren(el("img", { src: "data:image/svg+xml;base64," + f.data, alt: `Figure of ${a.title}: the values of the table above` }));
+    }
+    const s = await call("strip", q);
+    if (mine == turn) { colours = s; sequence(q) }
+  });
+  if (mine == turn && !$("error").hidden) $("answer").hidden = true;
+}
+addEventListener("popstate", e => { if (e.state) { restore(e.state); ask(false) } });
+$("ask").onsubmit = e => { e.preventDefault(); ask() };
+$("whole").onclick = () => { $("residues").value = ""; ask() };
+document.querySelectorAll("[name=mode]").forEach(r => r.onchange = () => { modes(); if (mode() != "split" || question()) ask() });
+$("split-kind").onchange = modes;
+for (const id of ["change", "min", "top"]) $(id).onchange = () => ask(false);
+for (const id of ["split-1", "split-2"]) $(id).onkeydown = e => { if (e.key == "Enter") ask() };
+for (const id of ["start", "offset"]) $(id).onchange = async () => {
+  if ($(id).value) $(id == "start" ? "offset" : "start").value = "";
+  $("residues").value = "";
+  for (const s of ["A", "B"]) if (ens[s].loaded) await read(s);
+};
+const go = text => { $("residues").value = text; ask(); scrollTo({ top: 0 }) };
+const short = id => ens.A.loaded.chains.length == 1 && id.startsWith(ens.A.loaded.chains[0] + ":") ? id.slice(id.indexOf(":") + 1) : id;
+
+// ------------------------------------------------ the sequence
+const ONE = { ALA: "A", ARG: "R", ASN: "N", ASP: "D", CYS: "C", GLU: "E", GLN: "Q", GLY: "G", HIS: "H", ILE: "I", LEU: "L", LYS: "K", MET: "M", PHE: "F", PRO: "P", SER: "S", THR: "T", TRP: "W", TYR: "Y", VAL: "V", MSE: "M" };
+const mix = (hex, t) => `rgb(${[1, 3, 5].map(k => Math.round(255 + (parseInt(hex.slice(k, k + 2), 16) - 255) * t)).join()})`;
+let anchor = null;
+function sequence(q) {
+  $("strip").hidden = false;
+  const res = ens.A.loaded.residues, picked = new Set(chosen()), two = colours?.two, what = $("colour").value;
+  const value = id => { const v = colours?.values[id]; return v == null ? null : two ? v.size : v[what] };
+  const top = two ? 100 : Math.max(...res.map(r => value(r.id) ?? 0), what == "rsa" ? 100 : 1e-9), hue = two ? "#D55E00" : "#0072B2";
+  $("colour-row").hidden = !!two;
+  $("scale").replaceChildren(...(colours ? [two ? "Colour: largest change, 0" : "0", el("span", { className: "scale", style: `background:linear-gradient(to right,#fff,${hue})` }), two ? "100 points" : top.toFixed(what == "rsa" ? 0 : 1) + (what == "rsa" ? "%" : "")] : []));
+  $("sequence").replaceChildren(...ens.A.loaded.chains.map(c => {
+    const row = el("div", { className: "chain" }), mine = res.filter(r => r.chain == c);
+    if (ens.A.loaded.chains.length > 1) row.append(el("b", {}, c));
+    for (let k = 0; k < mine.length; k += 10) row.append(el("div", { className: "ten" }, el("i", {}, mine[k].number), el("span", {}, ...mine.slice(k, k + 10).map(r => {
+      const v = value(r.id), t = v == null ? 0 : Math.min(1, v / top), name = r.name[0] + r.name.slice(1).toLowerCase() + " " + r.number;
+      const more = colours?.values[r.id] && v != null ? two ? `: ${colours.values[r.id].size.toFixed(1)} points, ${colours.values[r.id].what}` : `: ${v.toFixed(what == "rsa" ? 1 : 2)}${what == "rsa" ? "% relative ASA" : ""}` : "";
+      return el("button", { type: "button", className: "aa" + (picked.has(r.id) ? " on" : ""), title: name + more, "aria-label": name + more, "aria-pressed": picked.has(r.id), style: colours ? `background:${v == null ? "#eef1f4" : mix(hue, t)};color:${t > .6 ? "#fff" : "#1b2430"}` : "", onclick: e => click(r.id, e) }, ONE[r.name] || "X");
+    }))));
+    return row;
+  }));
+}
+function chosen() {  // the residues now in the field
+  const out = [], res = ens.A.loaded.residues;
+  for (const t of $("residues").value.split(/[\s,]+/).filter(Boolean)) {
+    const m = t.match(/^(?:([^:]+):)?(?:[A-Za-z]{1,3})?(-?\d+[A-Za-z]?)(?:-(-?\d+))?$/);
+    if (!m) continue;
+    const c = m[1] ?? res.find(r => r.number == m[2])?.chain;
+    out.push(...res.filter(r => r.chain == c && (m[3] ? parseInt(r.number) >= +m[2] && parseInt(r.number) <= +m[3] : r.number == m[2])).map(r => r.id));
+  }
+  return out;
+}
+function click(id, e) {
+  const res = ens.A.loaded.residues, now = chosen();
+  if (e.shiftKey && anchor && anchor.split(":")[0] == id.split(":")[0] && anchor != id) {
+    const [a, b] = [anchor, id].sort((x, y) => res.findIndex(r => r.id == x) - res.findIndex(r => r.id == y));
+    return go(`${short(a)}-${b.split(":")[1]}`);
+  }
+  anchor = id;
+  if (!(e.ctrlKey || e.metaKey)) return go(short(id));
+  const list = now.includes(id) ? now.filter(x => x != id) : [...now, id];
+  go(list.length > 2 ? list.map(short).join(",") : list.map(short).join(" "));
+}
+$("colour").onchange = () => sequence();
+
+// ------------------------------------------------ the answer
+const num = (v, p = 1, sign) => v == null ? "–" : (sign && v > 0 ? "+" : "") + v.toFixed(p);
+const cell = (t, left) => el("td", { className: left ? "l" : "" }, t);
+const heads = (...t) => el("tr", {}, ...t.map(([x, left]) => el("th", { className: left ? "l" : "", scope: "col" }, x)));
+const link = (text, target) => el("button", { type: "button", className: "link", onclick: () => go(target) }, text);
+const table = (head, rows) => el("table", {}, el("thead", {}, head), el("tbody", {}, ...rows));
+
+function answer(a) {
+  $("welcome").hidden = true; $("answer").hidden = false; $("figure").hidden = true;
+  $("title").textContent = a.title;
+  const groups = a.groups.map(g => `${g.label} (${g.n} models)`);
+  $("about").replaceChildren(...[a.split && `Split by: ${a.split.what}, ${a.split.with} models with it and ${a.split.without} without`, a.split ? null : groups.join(" and "),
+    a.about && a.about.map(r => `${r.name}: chain ${r.chain}${r.plddt.some(Boolean) ? ", mean pLDDT " + [...new Set(r.plddt.filter(Boolean))].join(" and ") : ""}`).join("; "),
+    a.two && !a.split ? a.shared ? `${a.shared} models are in both, so only the differences are given` : a.interval ? "No model in common: 95% intervals from whole seeds resampled 1000 times" : "" : null].filter(Boolean).map(t => el("div", {}, t)));
+  $("notes").replaceChildren(...a.notes.map(t => el("div", { className: "note" }, t)));
+  const T = $("tables"); T.replaceChildren();
+  if (a.kind == "residue" || a.kind == "pair") T.append(pageTable(a));
+  if (a.kind == "list") T.append(listTable(a));
+  if (a.kind == "changes" && a.rows.length) T.append(el("h3", {}, `The ${a.rows.length} residues that change most from ${a.groups[0].label} to ${a.groups[1].label}`),
+    table(heads(["residue", 1], ["largest change", 1], ["points"], ["phi/psi region"], ["relative ASA"], ["entropy"], [`interactions ≥ ${a.limits.change}`]),
+      a.rows.map(r => el("tr", {}, el("td", { className: "l" }, link(r.name, short(r.id))), cell(r.what, 1), cell(num(r.change, 1, r.signed)), cell(num(r.moved)), cell(num(r.rsa, 1, 1)), cell(num(r.entropy, 2, 1)), cell(r.touched)))));
+  if (a.bonds?.length) T.append(el("h3", {}, a.two ? `The ${a.bonds.length} interactions that change most, % of models` : `The ${a.bonds.length} interactions that vary most (nearest to 50% of the models)`), bondTable(a));
+  if (a.kind == "overview") T.append(el("h3", {}, "Results that were read"), table(heads(["results", 1], ["folder", 1], ["models"], ["settings", 1]),
+    ens.A.loaded.settings.map(s => el("tr", {}, cell(s.name, 1), cell(s.folder, 1), cell(s.models), el("td", { className: "l", style: "white-space:normal" }, s.settings)))));
+  $("legend").textContent = a.two && a.kind != "list" ? `Highlighted: a change of ${a.limits.change} points or more (${a.limits.angle}° for a mean angle, ${a.limits.entropy} for an entropy)${a.interval ? ", with an interval that excludes 0" : ""}.`
+    : a.kind == "list" ? a.two ? `Highlighted: a change of ${a.limits.change} points or more.` : "Region: the most frequent one, and the percentage of models in it. Interactions: mean number per model." : "";
+  $("said").replaceChildren(...a.said.map(t => el("div", {}, t)));
+}
+function label(r, a) {
+  const text = (r.interaction && a.kind != "pair" ? el("span", { className: "dot", title: KINDS[r.interaction], style: `background:var(--${r.interaction})` }) : null);
+  const here = a.wanted, target = r.ends && (a.kind == "residue" ? r.ends.every(x => x == here[0]) ? null : r.ends : a.kind == "pair" ? null : r.ends);
+  return [text, target ? link(r.label, [...new Set(target)].map(short).join(" ")) : r.label];
+}
+function pageTable(a) {
+  let section, rows = [];
+  for (const r of a.rows) {
+    if (r.section != section) rows.push(el("tr", { className: "head" }, el("td", { className: "l", colSpan: 6 }, section = r.section)));
+    if (r.none) { rows.push(el("tr", {}, el("td", { className: "l muted", colSpan: 6 }, r.label))); continue }
+    rows.push(el("tr", { className: r.flag ? "flag" : "" }, el("td", { className: "l", style: /^\s/.test(r.label) ? "padding-left:16px" : "" }, ...label(r, a).filter(Boolean)), ...r.values.map(v => cell(v)),
+      ...(a.two ? [cell(r.change), ...(a.interval ? [cell(r.interval)] : [])] : [cell(r.detail, 1)])));
+  }
+  return table(heads(["", 1], ...a.groups.map(g => [`${g.label} (${g.n})`]), ...(a.two ? [["difference"], ...(a.interval ? [["95% interval"]] : [])] : [["", 1]])), rows);
+}
+function bondTable(a) {
+  return table(heads(["interaction", 1], ...(a.two ? [...a.groups.map(g => [g.label]), ["difference"], ...(a.interval ? [["95% interval"]] : [])] : [["% of models"], ["when formed", 1]])),
+    a.bonds.map(r => el("tr", { className: r.flag ? "flag" : "" }, el("td", { className: "l" }, ...label(r, a).filter(Boolean)), ...r.values.map(v => cell(v)), ...(a.two ? [cell(r.change), ...(a.interval ? [cell(r.interval)] : [])] : [cell(r.detail, 1)]))));
+}
+function listTable(a) {
+  const name = r => el("td", { className: "l" }, link(r.name, short(r.id)));
+  if (!a.two) return table(heads(["residue", 1], ["relative ASA, %"], ["exposed, %"], ["region"], ["entropy"], ["salt bridges"], ["H-bonds"], ["hydrophobic"]), a.rows.map(r => { const g = r.groups[0];
+    return el("tr", {}, name(r), cell(num(g.rsa) + (g.sd == null ? "" : ` ± ${num(g.sd)}`)), cell(num(g.exposed)), cell(g.main), cell(num(g.entropy, 2)), cell(num(g.salt, 2)), cell(num(g.hbond, 2)), cell(num(g.hydrophobic, 2))) }));
+  const both = (r, k, p) => cell(`${num(r.groups[0][k], p)} → ${num(r.groups[1][k], p)}`);
+  return table(heads(["residue", 1], ["relative ASA, %"], ["main region"], ["entropy"], ["H-bonds per model"], ["largest change", 1], ["points"]), a.rows.map(r =>
+    el("tr", { className: r.flag ? "flag" : "" }, name(r), both(r, "rsa", 1), cell(`${r.groups[0].main} → ${r.groups[1].main}`), both(r, "entropy", 2), both(r, "hbond", 2), cell(r.what, 1), cell(num(r.change, 1, r.signed)))));
+}
+
+// ------------------------------------------------ the files
+function save({ name, data }) {
+  const bytes = Uint8Array.from(atob(data), c => c.charCodeAt(0)), a = el("a", { href: URL.createObjectURL(new Blob([bytes])), download: name });
+  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+}
+let figureTitle = "";
+function saves({ q, a }) {
+  const box = $("saves"), button = (text, work, more = {}) => el("button", { type: "button", onclick: () => { $("error").hidden = true; busy("Preparing the file…", work) }, ...more }, text);
+  box.replaceChildren(button("Save table (CSV)", async () => (await call("table_csv", { q })).forEach(save)));
+  if (a.kind != "overview") {
+    const title = el("input", { type: "text", placeholder: "Title on the figure (optional)", "aria-label": "Title on the figure", value: figureTitle, style: "width:230px" });
+    title.onchange = () => figureTitle = title.value;
+    box.append(title, ...["png", "svg", "pdf"].map(f => button(`Figure ${f.toUpperCase()}`, async () => save(await call("figure", { q: { ...q, title: title.value.trim() }, format: f })))));
+    const folders = q.slots.map(s => ens[s].folder).filter(Boolean);
+    box.append(button("PyMOL script", async () => { const r = await call("pymol", { q, models: folders }); save(r.file); $("said").replaceChildren(...r.models.map(t => el("div", {}, t))) },
+      folders.length ? { title: "One typical model of each group, with the interactions; open the file in PyMOL" } : { disabled: true, title: "First choose the models, under Ensemble A" }));
+  }
+  if (a.split) box.append(button("Lists of models", async () => (await call("models_txt", { q })).forEach(save)));
+  const quote = t => /[^\w.,:+-]/.test(t) ? `"${t}"` : t, o = [];
+  if (q.split) o.push("--split", ...q.split);
+  if (q.change != 10) o.push("--change", q.change); if (q.min != 1) o.push("--min", q.min); if (q.top != 15) o.push("--top", q.top);
+  if ($("start").value.trim()) o.push("--start", $("start").value.trim()); else if (+$("offset").value) o.push("--offset", $("offset").value);
+  $("command").textContent = ["python af3_ensemble_query.py", q.residues, ...q.slots.map(s => quote(ens[s].ui.name.value)), ...o].filter(x => x !== "").join(" ");
+}
+modes();
+</script>
+</body>
+</html>
