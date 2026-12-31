@@ -253,6 +253,12 @@ It uses the salt bridge if there is one, else the hydrogen bonds, else the hydro
 | `--pymol models/` | a PyMOL script: one typical model of each ensemble or group, superposed, with the interactions as dashed lines |
 | `--chimerax models/` | the same for ChimeraX |
 
+### Without the command line
+
+`af3_ensemble_query.html` does the same in a web browser, on Windows, macOS or Linux, with nothing to install. Save the file, open it with a double-click, and choose the folder of results of one ensemble, or of two. The results are read by the page and are not sent anywhere. The first start downloads Python for the browser (about 35 MB), so it needs the internet.
+
+The tables are those of `af3_ensemble_query.py`, whose code it contains. After a change to the scripts, `python gui/build.py` makes the page again.
+
 ## Plots of the ensemble scripts
 
 The scripts above draw plots when `--png`, `--svg` or `--pdf` is given (several can be). Without them there is no plot. `--title` writes a title on top of every plot. The plots are 16:9, with the Okabe-Ito palette, which is readable with any type of colour blindness.
