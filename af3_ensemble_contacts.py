@@ -3,7 +3,8 @@
 Salt bridges and hydrophobic interactions of an ensemble of AlphaFold 3 models of one protein, and how often each one forms.
 Two ensembles analysed this way can then be compared.
 
-Only heavy atoms are used, so the models can be read as AlphaFold 3 wrote them; hydrogens are ignored when there are any.
+Distances are between heavy atoms, so the models can be read as AlphaFold 3 wrote them. When there are hydrogens, they only tell
+which His are charged.
 
   1. Each model: two residues interact when the shortest distance between the atoms below is no longer than the cutoff.
        salt bridge   a side-chain O of Asp or Glu, and N of Lys (NZ) or Arg (NE, NH1, NH2); --salt-cutoff, 4.0 A
@@ -11,8 +12,9 @@ Only heavy atoms are used, so the models can be read as AlphaFold 3 wrote them; 
        hydrophobic   side-chain C or S atoms of two of Ala, Val, Leu, Ile, Met, Phe, Trp, Pro and Tyr; --hydrophobic-cutoff, 5.0 A
                      (as in the PIC server: Tina et al., Nucleic Acids Res. 2007, 35, W473). Residues next to each other in the
                      sequence are left out; see --separation
-     AlphaFold 3 does not say if a His is charged, so His is not counted unless --his is given. The charges of the two ends
-     of the chain are not counted.
+     AlphaFold 3 does not say if a His is charged, so in its models His is not counted. In models with hydrogens, a His that
+     carries one on both ring nitrogens (ND1 and NE2) is charged, and counts in each model where this is so. --his counts all
+     His, whatever their hydrogens. The charges of the two ends of the chain are not counted.
   2. The ensemble: an interaction is counted once per model and pair of residues, whatever the atoms, and its frequency is the
      percentage of models that have it. The frequency at a second cutoff is given beside, to show how much it depends on the
      choice: 6.0 A for salt bridges (PIC) and 4.0 A for hydrophobic interactions (PLIP).
@@ -46,7 +48,7 @@ Examples
 """
 import argparse, collections, os, sys, time
 from af3_ensemble_dedup import BACKBONE, Ensemble, Log, MAX_THREADS, pmap
-from af3_ensemble_hbonds import Comparison, find_models, load_result, percent, plain, prepare, presence, save_report, seed_of, spread, write_csv
+from af3_ensemble_hbonds import Comparison, find_models, hydrogens, load_result, percent, plain, prepare, presence, save_report, seed_of, spread, write_csv
 from af3_ensemble_plots import add_options, check_options, draw, plot_files
 import numpy as np
 from scipy.spatial import cKDTree
@@ -89,6 +91,22 @@ def shortest(x, one, two, rid, reach, cutoff, allowed):
     return rid[p][first], rid[q][first], p[first], q[first], d[first], np.bincount(group, d <= cutoff, len(first)).astype(int)
 
 
+def protonated_his(ens, sources, threads):
+    """{His residue: True for the models in which both ring nitrogens carry a hydrogen}, and whether the models have hydrogens"""
+    at = {(rid, name): k for k, (rid, name) in enumerate(zip(ens.rid, ens.name))}
+    rings = {i: [at[i, a] for a in ("ND1", "NE2")] for i, r in enumerate(ens.res) if r[2] == "HIS" and (i, "ND1") in at and (i, "NE2") in at}
+    if not rings:
+        return {}, False
+    ens.index = {k: i for i, k in enumerate(dict.fromkeys(k[:3] for k in ens.keys))}  # residue numbers of the files, before --start
+
+    def one(m):
+        h, residue = hydrogens(sources[m], ens)
+        return len(h) > 0, [all((np.linalg.norm(h[residue == i] - ens.X[m, k], axis=1) < 1.3).any() for k in ring) for i, ring in rings.items()]
+
+    found = list(pmap(one, range(len(sources)), threads, 4))
+    return {i: v for i, v in zip(rings, np.array([f[1] for f in found]).T) if v.any()}, any(f[0] for f in found)
+
+
 def hbonded(folder, names, ens):
     """{(acid, base): models in which a hydrogen bond links the two charged groups}, from the results of af3_ensemble_hbonds.py"""
     report, models, table = load_result(folder, "af3_ensemble_hbonds", ["hbonds_per_model.csv"])
@@ -110,7 +128,7 @@ def analyse(args, log):
     names = {os.path.splitext(os.path.basename(f))[0] for f in files}
     double = [f for f in files if os.path.splitext(f)[0].endswith("_H") and plain(os.path.splitext(os.path.basename(f))[0]) in names]
     if double:
-        print(f"{len(double)} models are there with and without hydrogens; those without are used.")
+        print(f"{len(double)} models are there with and without hydrogens; those without are used. To count the protonated His, give the others only.")
         files = [f for f in files if f not in set(double)]
     print("Reading the models ...", flush=True)
     ens = Ensemble(files, args.offset, args.threads, args.start)
@@ -122,8 +140,12 @@ def analyse(args, log):
 
     atom = [(ens.res[r][2], a) for r, a in zip(rid, ens.name)]
     pick = lambda test: np.array([k for k, v in enumerate(atom) if rid[k] not in out and test(v)], int)
-    base = BASE | HIS if args.his else BASE
-    acids, bases = pick(ACID.__contains__), pick(base.__contains__)
+    acids, bases, rings = pick(ACID.__contains__), pick(BASE.__contains__), pick(HIS.__contains__)
+    charged, with_h = ({}, False) if args.his else protonated_his(ens, ens.blocks or files, args.threads)
+    charged = {i: v for i, v in charged.items() if i not in out}
+    if with_h:
+        print("Protonated His (hydrogens on both ND1 and NE2), counted as charged: "
+              + (", ".join(f"{ens.label(i)} in {v.sum()} models" for i, v in charged.items()) or "none"))
     greasy = pick(lambda v: v[0] in APOLAR and v[1] not in BACKBONE and v[1][0] in "CS")
     chain = np.array([r[0] for r in ens.res])
     gap = np.abs(np.subtract.outer(np.arange(N), np.arange(N)))
@@ -133,7 +155,8 @@ def analyse(args, log):
 
     def one(m):
         x = ens.X[m]
-        return (shortest(x, acids, bases, rid, reach["salt"], cutoff["salt"], far["salt"]),
+        his = rings if args.his else np.array([k for k in rings if rid[k] in charged and charged[rid[k]][m]], int)
+        return (shortest(x, acids, np.sort(np.concatenate([bases, his])), rid, reach["salt"], cutoff["salt"], far["salt"]),
                 shortest(x, greasy, None, rid, reach["hydrophobic"], cutoff["hydrophobic"], far["hydrophobic"]))
 
     found = list(pmap(one, range(n), args.threads, 4))
@@ -167,7 +190,8 @@ def analyse(args, log):
                   ([names[model[k]], *ens.res[i[k]], *ens.res[j[k]], ens.name[p[k]], ens.name[q[k]], f"{d[k]:.3f}", count[k]] for k in np.where(has)[0]))
         if kind == "salt":
             listed = [divmod(int(c), N) for c in np.unique(code[has])]
-            D = [np.min([np.linalg.norm(ens.X[:, u] - ens.X[:, v], axis=1) for u in acids[rid[acids] == a] for v in bases[rid[bases] == b]], axis=0) for a, b in listed]
+            positive = np.concatenate([bases, rings])
+            D = [np.min([np.linalg.norm(ens.X[:, u] - ens.X[:, v], axis=1) for u in acids[rid[acids] == a] for v in positive[rid[positive] == b]], axis=0) for a, b in listed]
             write_csv(os.path.join(args.out, stem + "_distances_per_model.csv"), ["model"] + ["-".join(":".join(ens.res[t]) for t in p) for p in listed],
                       ([m] + [f"{v[k]:.3f}" for v in D] for k, m in enumerate(names)))
         totals[kind] = t = np.bincount(model[has], minlength=n)
@@ -181,7 +205,8 @@ def analyse(args, log):
     settings = {"salt_cutoff": args.salt_cutoff, "his": args.his, "hydrophobic_cutoff": args.hydrophobic_cutoff, "separation": args.separation,
                 "excluded": ens.ranges(out) if out else None}
     save_report(args.out, {"program": PROGRAM, "kind": "ensemble", "n_models": n, "n_seeds": len({s for s in seeds if s}), "settings": settings,
-                           "hbonds": {"folder": args.hbonds, "definition": bond_definition} if args.hbonds else None, "residues": ens.res, **report})
+                           "hbonds": {"folder": args.hbonds, "definition": bond_definition} if args.hbonds else None, "residues": ens.res,
+                           "hydrogens": with_h, "protonated_his": {":".join(ens.res[i]): int(v.sum()) for i, v in charged.items()}, **report})
 
 
 def compare(args, log):
@@ -189,6 +214,8 @@ def compare(args, log):
     both = Comparison(args, PROGRAM, tables)
     s = both.ra["settings"]
     print(f"Cutoffs: {s['salt_cutoff']:g} A for salt bridges, {s['hydrophobic_cutoff']:g} A for hydrophobic interactions")
+    if bool(both.ra.get("hydrogens")) != bool(both.rb.get("hydrogens")) and (both.ra.get("protonated_his") or both.rb.get("protonated_his")):
+        print("Careful: protonated His are counted in one ensemble, and the other was analysed without hydrogens, so its His are not counted.")
     both.explain()
     show = lambda k: f"{k[0]}:{k[2]}{k[1]} - {k[3]}:{k[5]}{k[4]}"
     for (what, stem, columns), ta, tb, cutoff in zip(KINDS.values(), both.ta, both.tb, (s["salt_cutoff"], s["hydrophobic_cutoff"])):
@@ -207,7 +234,8 @@ def run(argv, log):
     p.add_argument("--only", metavar="WHAT", help="analyse only these models of the input: a folder that holds models of the same names, such as "
                    "dedup_out/models, or a text file with one name per line. A final _H in the names does not matter")
     p.add_argument("--salt-cutoff", type=float, default=4.0, metavar="A", help="longest N...O distance of a salt bridge (default 4.0)")
-    p.add_argument("--his", action="store_true", help="count His (ND1, NE2) as charged, whatever its hydrogens")
+    p.add_argument("--his", action="store_true", help="count every His (ND1, NE2) as charged, whatever its hydrogens; without it, only those that carry a "
+                   "hydrogen on both ring nitrogens, in models with hydrogens")
     p.add_argument("--hydrophobic-cutoff", type=float, default=5.0, metavar="A", help="longest distance between side-chain C or S atoms of a hydrophobic interaction (default 5.0)")
     p.add_argument("--separation", type=int, default=2, metavar="N", help="hydrophobic interactions: the residues must be at least N apart in the sequence "
                    "(default 2, which leaves out neighbours; 1 keeps them)")
