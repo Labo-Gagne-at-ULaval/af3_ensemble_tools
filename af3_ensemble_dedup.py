@@ -254,7 +254,7 @@ def _cif_columns(path):
     tok = text[at:end if end >= 0 else len(text)].split() if n else []
     if not tok or len(tok) % n or not set(tok[::n]) <= {"ATOM", "HETATM"}:  # unusual layout: go line by line
         cols, rows = [], []
-        for line in text.splitlines():
+        for line in map(str.strip, text.splitlines()):  # cctbx (Phenix, Reduce2) indents the table
             if line.startswith("_atom_site."):
                 cols.append(line.split(".", 1)[1].strip())
             elif cols and line.startswith(("ATOM", "HETATM")):
