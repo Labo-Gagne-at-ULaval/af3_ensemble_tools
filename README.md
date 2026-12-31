@@ -195,9 +195,48 @@ The entropy is the Shannon entropy (in nats) of a histogram, for phi, for psi an
 
 `--exclude` leaves residues out of the results. `--start` and `--offset` renumber the residues, as in `af3_ensemble_dedup.py`.
 
+## Looking up a residue or a pair
+
+`af3_ensemble_query.py` prints what the four scripts above found for one residue, two residues or a range, in one ensemble or compared between two. It reads their output folders, not the models. An ensemble is one folder that holds these output folders, whatever their names; if they are not together, give them with commas and no space.
+
+```
+# one residue, a pair, a range, in one ensemble
+python af3_ensemble_query.py 47 results_full
+python af3_ensemble_query.py 47 67 results_full
+python af3_ensemble_query.py 45-60 results_full
+
+# the same, compared between two ensembles
+python af3_ensemble_query.py 47 67 results_full results_reduced
+
+# what differs most between two ensembles
+python af3_ensemble_query.py results_full results_reduced
+
+# output folders that are not together
+python af3_ensemble_query.py 47 hb_full,ct_full,asa_full,pp_full
+```
+
+A residue is written `47`, `D47`, `ASP47` or `A:47`. In a comparison, `*` marks a change of 10 points or more (`--change`). When the two ensembles share no model, each difference has a 95% interval from resampling whole seeds.
+
+`--split` compares the models of one ensemble that have an interaction with those that do not:
+
+```
+python af3_ensemble_query.py results_full --split 47 67             # what else changes when 47 and 67 interact
+python af3_ensemble_query.py 53 results_full --split 47 67          # residue 53 in the two groups
+python af3_ensemble_query.py results_full --split 47 67 --models    # lists the models of each group
+```
+
+It uses the salt bridge if there is one, else the hydrogen bonds, else the hydrophobic interaction; add `salt`, `hbond`, `hydrophobic` or `any` to choose. A state of one residue also works: `--split 53 A` (region of the Ramachandran plot) or `--split 47 exposed`.
+
+| Option | Writes in `query_out/` |
+|---|---|
+| `--csv` | the values shown |
+| `--png`, `--svg`, `--pdf` | one page of plots |
+| `--pymol models/` | a PyMOL script: one typical model of each ensemble or group, superposed, with the interactions as dashed lines |
+| `--chimerax models/` | the same for ChimeraX |
+
 ## Plots of the ensemble scripts
 
-The four scripts above draw plots when `--png`, `--svg` or `--pdf` is given (several can be). Without them there is no plot. `--title` writes a title on top of every plot. The plots are 16:9, with the Okabe-Ito palette, which is readable with any type of colour blindness.
+The scripts above draw plots when `--png`, `--svg` or `--pdf` is given (several can be). Without them there is no plot. `--title` writes a title on top of every plot. The plots are 16:9, with the Okabe-Ito palette, which is readable with any type of colour blindness.
 
 ```
 python af3_ensemble_phipsi.py models/ -o pp_full --png --title "Full ensemble"
