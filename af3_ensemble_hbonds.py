@@ -321,7 +321,7 @@ def analyse(args, log):
         print(f"Using the {len(with_h)} files whose name ends in _H, and not the other {len(files) - len(with_h)}.")
         files = with_h
     print("Reading the models ...", flush=True)
-    ens = Ensemble(files, threads=args.threads, start=args.start)
+    ens = Ensemble(files, args.offset, args.threads, args.start)
     raw = {}
     for (c, q, res), i in zip(dict.fromkeys(k[:3] for k in ens.keys), range(len(ens.res))):
         raw[c, q, res] = i  # residue numbers of the files, before --start
@@ -486,22 +486,22 @@ def check(folder, ens, names, model, d, a, met):
 
 
 # ---------------------------------------------------------------- two ensembles
-def load_result(folder):
+def load_result(folder, program, tables):
     try:
         with open(os.path.join(folder, "report.json")) as fh:
             report = json.load(fh)
-        if report.get("program") != "af3_ensemble_hbonds" or report.get("kind") != "ensemble":
+        if report.get("program") != program or report.get("kind") != "ensemble":
             raise ValueError
     except (OSError, ValueError):
         sys.exit(f"{folder} does not hold the results of an ensemble analysed by this program.")
-    return report, read_csv(os.path.join(folder, "models.csv")), read_csv(os.path.join(folder, "hbonds_per_model.csv"))
+    return report, read_csv(os.path.join(folder, "models.csv")), *(read_csv(os.path.join(folder, t)) for t in tables)
 
 
-def presence(models, table, definition, columns):
+def presence(models, table, columns, definition=None):
     """{key: which models have it}, for the bonds, or pairs of residues, named by the columns"""
     at, out = {m["model"]: k for k, m in enumerate(models)}, {}
     for t in table:
-        if t[definition] == "1":
+        if definition is None or t[definition] == "1":
             out.setdefault(columns(t), np.zeros(len(models), bool))[at[t["model"]]] = True
     return out
 
@@ -516,25 +516,72 @@ def resample(models, M, rng, times=1000):
     return 100 * counts @ draw.T / (draw @ size)
 
 
+class Comparison:
+    """Two output folders of one program, checked to be comparable"""
+    def __init__(self, args, program, tables):
+        (self.ra, self.ma, *self.ta), (self.rb, self.mb, *self.tb) = (load_result(f, program, tables) for f in args.compare)
+        ra, rb, ma, mb = self.ra, self.rb, self.ma, self.mb
+        if ra["settings"] != rb["settings"]:
+            diff = [k for k in ra["settings"] if ra["settings"][k] != rb["settings"].get(k)]
+            sys.exit(f"The two ensembles were analysed with different settings ({', '.join(diff)}); analyse them again with the same ones.")
+        if ra["residues"] != rb["residues"]:
+            sys.exit("The two ensembles do not have the same residues and numbering.")
+        A, B = args.names or [os.path.basename(os.path.normpath(f)) for f in args.compare]
+        if A == B:
+            A, B = "A", "B"
+        self.A, self.B, self.args, self.program = A, B, args, program
+        self.shared = len({m["model"] for m in ma} & {m["model"] for m in mb})
+        self.seeds = [len({m["seed"] or m["model"] for m in v}) for v in (ma, mb)]
+        self.interval = not self.shared and min(self.seeds) > 1
+        self.order = {tuple(r[:2]): k for k, r in enumerate(ra["residues"])}
+        print(f"{A}: {len(ma)} models from {self.seeds[0]} seeds\n{B}: {len(mb)} models from {self.seeds[1]} seeds")
+
+    def explain(self):
+        print(f"{self.shared} models are in both, so only the differences are given" if self.shared else
+              "No model in common: 95% intervals from whole seeds resampled 1000 times" if self.interval else "A single seed: no interval can be computed")
+
+    def table(self, a, b, step, what, header, path, show=None, unit=""):
+        """Writes and prints the frequencies in both, from presence(). step: where the second residue starts in the keys;
+        unit: added to the names of the two columns of percentages"""
+        A, B, interval, order = self.A, self.B, self.interval, self.order
+        keys = sorted(a.keys() | b.keys(), key=lambda k: (order[k[0], k[1]], order[k[step], k[step + 1]], k))
+        if not keys:
+            write_csv(os.path.join(self.args.out, path), header + [f"percent_{A}{unit}", f"percent_{B}{unit}", "difference"], [])
+            print(f"\nNo {what} in either ensemble")
+            return
+        Fa, Fb = (np.stack([v.get(k, np.zeros(len(m), bool)) for k in keys]) for v, m in ((a, self.ma), (b, self.mb)))
+        fa, fb = 100 * Fa.mean(1), 100 * Fb.mean(1)
+        change = fb - fa
+        rows = [[*k, f"{x:.1f}", f"{y:.1f}", f"{z:+.1f}"] for k, x, y, z in zip(keys, fa, fb, change)]
+        extra = []
+        if interval:
+            rng = np.random.default_rng(0)
+            lo, hi = np.percentile(resample(self.mb, Fb, rng) - resample(self.ma, Fa, rng), [2.5, 97.5], axis=1)
+            extra = ["difference_low95", "difference_high95"]
+            rows = [r + [f"{x:+.1f}", f"{y:+.1f}"] for r, x, y in zip(rows, lo, hi)]
+        write_csv(os.path.join(self.args.out, path), header + [f"percent_{A}{unit}", f"percent_{B}{unit}", "difference"] + extra, rows)
+        print(f"\n{len(keys)} {what}: {((fa > 0) & (fb > 0)).sum()} in both ensembles, {(fb == 0).sum()} only in {A}, {(fa == 0).sum()} only in {B}")
+        print(f"Mean absolute difference {np.abs(change).mean():.1f} points; {(np.abs(change) >= 20).sum()} {what} differ by 20 points or more"
+              + (f", {((lo > 0) | (hi < 0)).sum()} have an interval that excludes 0" if interval else ""))
+        if show:
+            top = np.argsort(-np.abs(change), kind="stable")[:10]
+            width = max(len(show(keys[k])) for k in top)
+            print(f"Largest differences ({A} -> {B}, % of models):")
+            for k in top:
+                print(f"  {show(keys[k]):<{width}}  {fa[k]:5.1f} -> {fb[k]:5.1f}")
+
+    def save(self):
+        save_report(self.args.out, {"program": self.program, "kind": "comparison", "ensembles": {self.A: self.args.compare[0], self.B: self.args.compare[1]},
+                                    "n_models": [len(self.ma), len(self.mb)], "n_seeds": self.seeds, "shared_models": self.shared, "intervals": bool(self.interval),
+                                    "settings": self.ra["settings"]})
+
+
 def compare(args, log):
-    (ra, ma, ta), (rb, mb, tb) = (load_result(f) for f in args.compare)
-    if ra["settings"] != rb["settings"]:
-        diff = [k for k in ra["settings"] if ra["settings"][k] != rb["settings"].get(k)]
-        sys.exit(f"The two ensembles were analysed with different settings ({', '.join(diff)}); analyse them again with the same ones.")
-    if ra["residues"] != rb["residues"]:
-        sys.exit("The two ensembles do not have the same residues and numbering.")
-    A, B = args.names or [os.path.basename(os.path.normpath(f)) for f in args.compare]
-    if A == B:
-        A, B = "A", "B"
-    na, nb, definition = len(ma), len(mb), ra["settings"]["definition"]
-    shared = len({m["model"] for m in ma} & {m["model"] for m in mb})
-    seeds = [len({m["seed"] or m["model"] for m in v}) for v in (ma, mb)]
-    interval = not shared and min(seeds) > 1
-    print(f"{A}: {na} models from {seeds[0]} seeds\n{B}: {nb} models from {seeds[1]} seeds\nDefinition: {definition}")
-    print(f"{shared} models are in both, so only the differences are given" if shared else
-          "No model in common: 95% intervals from whole seeds resampled 1000 times" if interval else "A single seed: no interval can be computed")
-    together = ra["settings"]["equivalent_atoms"] == "together"
-    order = {tuple(r[:2]): k for k, r in enumerate(ra["residues"])}
+    both = Comparison(args, "af3_ensemble_hbonds", ["hbonds_per_model.csv"])
+    definition, (ta,), (tb,) = both.ra["settings"]["definition"], both.ta, both.tb
+    print(f"Definition: {definition}")
+    both.explain()
+    together = both.ra["settings"]["equivalent_atoms"] == "together"
     ends = {(t[f"{w}_chain"], t[f"{w}_number"]) for v in (ta, tb) for t in v for w in ("donor", "acceptor") if t[f"{w}_atom"] == "OXT"}
 
     def bond(t):
@@ -544,36 +591,12 @@ def compare(args, log):
         return tuple(v)
 
     def pair(t):
-        return tuple(x for r in sorted(([t[c] for c in BOND[:3]], [t[c] for c in BOND[4:7]]), key=lambda r: order[r[0], r[1]]) for x in r)
+        return tuple(x for r in sorted(([t[c] for c in BOND[:3]], [t[c] for c in BOND[4:7]]), key=lambda r: both.order[r[0], r[1]]) for x in r)
 
     for what, columns, header, path in (("bonds", bond, BOND, "compare_hbonds.csv"), ("pairs of residues", pair, PAIR, "compare_residues.csv")):
-        a, b = (presence(m, t, definition, columns) for m, t in ((ma, ta), (mb, tb)))
-        step = 4 if columns is bond else 3
-        keys = sorted(a.keys() | b.keys(), key=lambda k: (order[k[0], k[1]], order[k[step], k[step + 1]], k))
-        if not keys:
-            sys.exit("Neither ensemble has a bond.")
-        Fa, Fb = (np.stack([v.get(k, np.zeros(m, bool)) for k in keys]) for v, m in ((a, na), (b, nb)))
-        fa, fb = 100 * Fa.mean(1), 100 * Fb.mean(1)
-        change = fb - fa
-        rows = [[*k, f"{x:.1f}", f"{y:.1f}", f"{z:+.1f}"] for k, x, y, z in zip(keys, fa, fb, change)]
-        extra = []
-        if interval:
-            rng = np.random.default_rng(0)
-            lo, hi = np.percentile(resample(mb, Fb, rng) - resample(ma, Fa, rng), [2.5, 97.5], axis=1)
-            extra = ["difference_low95", "difference_high95"]
-            rows = [r + [f"{x:+.1f}", f"{y:+.1f}"] for r, x, y in zip(rows, lo, hi)]
-        write_csv(os.path.join(args.out, path), header + [f"percent_{A}", f"percent_{B}", "difference"] + extra, rows)
-        print(f"\n{len(keys)} {what}: {((fa > 0) & (fb > 0)).sum()} in both ensembles, {(fb == 0).sum()} only in {A}, {(fa == 0).sum()} only in {B}")
-        print(f"Mean absolute difference {np.abs(change).mean():.1f} points; {(np.abs(change) >= 20).sum()} {what} differ by 20 points or more"
-              + (f", {((lo > 0) | (hi < 0)).sum()} have an interval that excludes 0" if interval else ""))
-        if columns is bond:
-            top = np.argsort(-np.abs(change), kind="stable")[:10]
-            width = max(len(show(keys[k])) for k in top)
-            print(f"Largest differences ({A} -> {B}, % of models):")
-            for k in top:
-                print(f"  {show(keys[k]):<{width}}  {fa[k]:5.1f} -> {fb[k]:5.1f}")
-    save_report(args.out, {"program": "af3_ensemble_hbonds", "kind": "comparison", "ensembles": {A: args.compare[0], B: args.compare[1]}, "n_models": [na, nb],
-                           "n_seeds": seeds, "shared_models": shared, "intervals": bool(interval), "settings": ra["settings"]})
+        a, b = (presence(m, t, columns, definition) for m, t in ((both.ma, ta), (both.mb, tb)))
+        both.table(a, b, 4 if columns is bond else 3, what, header, path, show if columns is bond else None)
+    both.save()
 
 
 def show(k):
@@ -581,19 +604,19 @@ def show(k):
 
 
 # ---------------------------------------------------------------- main
-def prepare(args):
+def prepare(args, program="af3_ensemble_hbonds", outputs=OUTPUTS):
     """Stops before any work if the output folder holds anything but the results of this program, or if --overwrite is needed"""
     out = args.out
     if os.path.lexists(out):
         if not os.path.isdir(out):
             sys.exit(f"{out} is not a folder.")
         here = os.listdir(out)
-        if set(here) - set(OUTPUTS):
+        if set(here) - set(outputs):
             sys.exit(f"{out} holds other files than the results of this program; choose another output folder.")
         if "report.json" in here:  # without it, what is there was left by a run that stopped
             try:
                 with open(os.path.join(out, "report.json")) as fh:
-                    mine = json.load(fh).get("program") == "af3_ensemble_hbonds"
+                    mine = json.load(fh).get("program") == program
             except (OSError, ValueError, AttributeError):
                 mine = False
             if not mine:
@@ -620,7 +643,10 @@ def run(argv, log):
     p.add_argument("--angle-tol", type=float, default=20, metavar="DEG", help="by which it widens the angle limits (default 20)")
     p.add_argument("--separate", action="store_true", help="do not take chemically equivalent atoms together")
     p.add_argument("--exclude", metavar="RANGES", help="residues whose bonds are left out, PyMOL style, e.g. A:190-206 for a tag")
-    p.add_argument("--start", metavar="N", help="number given to residue 1 of the files, for input ranges and all output: 25 renumbers chain A only, A:25,B:3 the chains named")
+    number = p.add_mutually_exclusive_group()
+    number.add_argument("--start", metavar="N", help="number given to residue 1 of the files, for input ranges and all output: 25 renumbers chain A only, "
+                        "A:25,B:3 the chains named; --start 25 does what --offset 24 does")
+    number.add_argument("--offset", type=int, default=0, help="instead of --start: added to the residue numbers of all chains (default 0)")
     p.add_argument("--distance", nargs=2, action="append", metavar=("ATOM", "ATOM"), help="also give the distance between two heavy atoms in all models, bonded or not, "
                    "e.g. --distance A:156:SG A:55:ND1; can be repeated")
     p.add_argument("--check", metavar="FOLDER", help="also compare the bonds with the lists that chimerax_addh_hbonds.py saved in this folder")
