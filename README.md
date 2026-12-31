@@ -131,6 +131,7 @@ python af3_ensemble_contacts.py --compare ct_full ct_reduced -o ct_compare
 
 - `salt_bridges.csv` and `hydrophobic.csv`: one line per pair of residues, with the percentage of models that have the interaction, the same at a second cutoff, and the shortest distance. The column names carry the cutoff, e.g. `n_models_4.0A` and `percent_4.0A`
 - `salt_bridges_per_model.csv`, `hydrophobic_per_model.csv` and `models.csv`: every interaction of every model, and their number in each model
+- `salt_bridges_distances_per_model.csv`: the distance between the charged groups in every model, whether they form the bridge or not
 - `compare_salt_bridges.csv` and `compare_hydrophobic.csv`: with `--compare`, both frequencies and their difference
 
 His is left out of the salt bridges, as AlphaFold 3 does not say if it is charged; `--his` counts it. Residues next to each other in the sequence are left out of the hydrophobic interactions; `--separation 1` keeps them. `--hbonds` takes the results of `af3_ensemble_hbonds.py` and adds how often each salt bridge is also a hydrogen bond. `--start` and `--offset` renumber the residues, as in `af3_ensemble_dedup.py`.
@@ -187,6 +188,37 @@ The regions are those of the ABEGO classification ([Wintjens et al. 1996](https:
 The entropy is the Shannon entropy (in nats) of a histogram, for phi, for psi and for the two together. It is 0 when all models are in the same bin, 0.69 for two equally frequent conformations, and 3.18 when an angle takes all values (6.36 for the two together). The bins are 15° wide (`--entropy-bin`), and the column names carry the width, e.g. `phi_entropy_15deg`.
 
 `--exclude` leaves residues out of the results. `--start` and `--offset` renumber the residues, as in `af3_ensemble_dedup.py`.
+
+## Plots of the ensemble scripts
+
+The four scripts above draw plots when `--png`, `--svg` or `--pdf` is given (several can be). Without them there is no plot. `--title` writes a title on top of every plot. The plots are 16:9, with the Okabe-Ito palette, which is readable with any type of colour blindness.
+
+```
+python af3_ensemble_phipsi.py models/ -o pp_full --png --title "Full ensemble"
+python af3_ensemble_phipsi.py --compare pp_full pp_reduced -o pp_compare --png --pdf
+```
+
+| Script | Plot | Shows |
+|---|---|---|
+| `af3_ensemble_phipsi.py` | `phipsi_entropy` | entropy of phi and psi, two bars per residue |
+| | `ramachandran` | phi and psi of all residues in all models; Gly, Pro and the positive phi of other residues apart |
+| | `ramachandran_variable` | the 8 residues with the highest entropy, one plot each |
+| | `phipsi_map` | where each angle lies along the sequence |
+| | `phipsi_regions` | percentage of models in each region |
+| `af3_ensemble_contacts.py` | `salt_bridges_arcs` | salt bridges as arcs over the sequence |
+| | `salt_bridges_distances` | distance between the charged groups in all models, bridge or not |
+| | `salt_bridges_combinations` | which salt bridges are formed at the same time |
+| | `hydrophobic_network` | which residues hold together, and through which contacts |
+| | `hydrophobic_map` | contact map, and the residues with the most partners |
+| | `hydrophobic_fingerprint` | contacts that come and go together, model by model |
+| `af3_ensemble_hbonds.py` | `hbonds_map` | bonds between backbones, and bonds of side chains |
+| | `hbonds_amides` | how often each backbone N-H is bonded, and to what |
+| | `hbonds_variable` | the bonds nearest to 50% of the models, by the relaxed and strict limits |
+| | `hbonds_fingerprint` | bonds that come and go together, model by model |
+| `af3_ensemble_asa.py` | `asa_relative`, `asa_raw` | relative and raw ASA of each residue |
+| | `asa_variable` | the residues whose relative ASA varies most |
+
+With `--compare`, the plots are `compare_phipsi` and `compare_ramachandran`, `compare_salt_bridges` and `compare_hydrophobic`, `compare_hbonds` and `compare_residues`, and `compare_asa`.
 
 ## Licence
 

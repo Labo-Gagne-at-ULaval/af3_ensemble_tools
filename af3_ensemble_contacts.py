@@ -28,13 +28,18 @@ Input : single-model .cif/.pdb files (folder or glob), or one multi-model .pdb.
 Output: salt_bridges.csv            one line per pair of residues: frequencies, and shortest distance over the models that have it
         hydrophobic.csv             the same, with the number of pairs of atoms within the cutoff
         salt_bridges_per_model.csv, hydrophobic_per_model.csv   every interaction of every model
+        salt_bridges_distances_per_model.csv   distance between the charged groups in all models, bridge or not, for each salt bridge listed
         models.csv                  the models, their seed and their numbers of interactions
         report.json, run.log        settings, and all that the program printed
         --compare writes compare_salt_bridges.csv, compare_hydrophobic.csv, report.json and run.log
-Needs : Python 3.9+, numpy, scipy >= 1.9, and af3_ensemble_dedup.py and af3_ensemble_hbonds.py in the same folder
+        --png, --svg, --pdf add plots: salt_bridges_arcs (along the sequence), salt_bridges_distances (in all models),
+        salt_bridges_combinations (which are formed at the same time), hydrophobic_network, hydrophobic_map,
+        hydrophobic_fingerprint (those that come and go together); with --compare, compare_salt_bridges and compare_hydrophobic
+Needs : Python 3.9+, numpy, scipy >= 1.9, matplotlib >= 3.5 for the plots, and af3_ensemble_dedup.py, af3_ensemble_hbonds.py and af3_ensemble_plots.py in the same folder
 
 Examples
   af3_ensemble_contacts.py models/ -o ct_full
+  af3_ensemble_contacts.py models/ -o ct_full --overwrite --png --title "Full ensemble"
   af3_ensemble_contacts.py models/ --only dedup_out/models -o ct_reduced
   af3_ensemble_contacts.py --compare ct_full ct_reduced -o ct_compare
   af3_ensemble_contacts.py models/ --hbonds hb_full --salt-cutoff 3.5 -o ct_full
@@ -42,6 +47,7 @@ Examples
 import argparse, collections, os, sys, time
 from af3_ensemble_dedup import BACKBONE, Ensemble, Log, MAX_THREADS, pmap
 from af3_ensemble_hbonds import Comparison, find_models, load_result, percent, plain, prepare, presence, save_report, seed_of, spread, write_csv
+from af3_ensemble_plots import add_options, check_options, draw, plot_files
 import numpy as np
 from scipy.spatial import cKDTree
 
@@ -53,8 +59,8 @@ APOLAR = {"ALA", "VAL", "LEU", "ILE", "MET", "MSE", "PHE", "TRP", "PRO", "TYR"}
 SECOND = {"salt": 6.0, "hydrophobic": 4.0}  # A, the other cutoff whose frequency is always given
 SALT = ["acid_chain", "acid_number", "acid_residue", "base_chain", "base_number", "base_residue"]
 PAIR = ["chain_1", "number_1", "residue_1", "chain_2", "number_2", "residue_2"]
-OUTPUTS = ["salt_bridges.csv", "hydrophobic.csv", "salt_bridges_per_model.csv", "hydrophobic_per_model.csv", "models.csv",
-           "compare_salt_bridges.csv", "compare_hydrophobic.csv", "report.json", "run.log"]
+OUTPUTS = ["salt_bridges.csv", "hydrophobic.csv", "salt_bridges_per_model.csv", "salt_bridges_distances_per_model.csv", "hydrophobic_per_model.csv", "models.csv",
+           "compare_salt_bridges.csv", "compare_hydrophobic.csv", "report.json", "run.log"] + plot_files("af3_ensemble_contacts")
 KINDS = {"salt": ("salt bridges", "salt_bridges", SALT), "hydrophobic": ("hydrophobic interactions", "hydrophobic", PAIR)}
 
 
@@ -159,6 +165,11 @@ def analyse(args, log):
                   + ((["closest_atoms"] + (["percent_with_hbond"] if bonded is not None else [])) if kind == "salt" else ["atom_pairs_mean"]) + ["lowest_plddt"], rows)
         write_csv(os.path.join(args.out, stem + "_per_model.csv"), ["model"] + columns + ["atom_1", "atom_2", "distance", "atom_pairs"],
                   ([names[model[k]], *ens.res[i[k]], *ens.res[j[k]], ens.name[p[k]], ens.name[q[k]], f"{d[k]:.3f}", count[k]] for k in np.where(has)[0]))
+        if kind == "salt":
+            listed = [divmod(int(c), N) for c in np.unique(code[has])]
+            D = [np.min([np.linalg.norm(ens.X[:, u] - ens.X[:, v], axis=1) for u in acids[rid[acids] == a] for v in bases[rid[bases] == b]], axis=0) for a, b in listed]
+            write_csv(os.path.join(args.out, stem + "_distances_per_model.csv"), ["model"] + ["-".join(":".join(ens.res[t]) for t in p) for p in listed],
+                      ([m] + [f"{v[k]:.3f}" for v in D] for k, m in enumerate(names)))
         totals[kind] = t = np.bincount(model[has], minlength=n)
         f = np.array(freq)
         print(f"\n{what.capitalize()}, {cutoff[kind]:g} A: {t.mean():.1f} ± {t.std(ddof=1) if n > 1 else 0:.1f} per model (mean ± SD); "
@@ -207,6 +218,7 @@ def run(argv, log):
     number.add_argument("--start", metavar="N", help="number given to residue 1 of the files, for input ranges and all output: 25 renumbers chain A only, "
                         "A:25,B:3 the chains named; --start 25 does what --offset 24 does")
     number.add_argument("--offset", type=int, default=0, help="instead of --start: added to the residue numbers of all chains (default 0)")
+    add_options(p)
     p.add_argument("--threads", type=int, default=min(MAX_THREADS, os.cpu_count() or 1), help=f"processes (default: all cores, {MAX_THREADS} at most)")
     args = p.parse_args(argv)
     if bool(args.input) == bool(args.compare):
@@ -217,6 +229,7 @@ def run(argv, log):
         p.error("the cutoffs must be above 0 and at most 20 A")
     if args.separation < 1:
         p.error("--separation must be 1 or more")
+    check_options(p, args)
     began = time.time()
     prepare(args, PROGRAM, OUTPUTS)
     os.makedirs(args.out, exist_ok=True)
@@ -225,6 +238,7 @@ def run(argv, log):
             os.remove(os.path.join(args.out, f))
     log.open(os.path.join(args.out, "run.log"))
     (compare if args.compare else analyse)(args, log)
+    draw(args, "af3_ensemble_contacts")
     print(f"\nResults in {args.out}/ ({time.time() - began:.0f} s)")
 
 

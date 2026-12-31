@@ -28,10 +28,12 @@ Output: asa.csv            one line per residue: raw ASA (A2), relative ASA (%),
         models.csv         the models, their seed, total ASA and number of exposed residues
         report.json, run.log   settings, and all that the program printed
         --compare writes compare_asa.csv, report.json and run.log
-Needs : Python 3.9+, numpy, scipy >= 1.9, and af3_ensemble_dedup.py and af3_ensemble_hbonds.py in the same folder
+        --png, --svg, --pdf add plots: asa_relative, asa_raw, asa_variable (the residues that vary most); with --compare, compare_asa
+Needs : Python 3.9+, numpy, scipy >= 1.9, matplotlib >= 3.5 for the plots, and af3_ensemble_dedup.py, af3_ensemble_hbonds.py and af3_ensemble_plots.py in the same folder
 
 Examples
   af3_ensemble_asa.py models/ -o asa_full
+  af3_ensemble_asa.py models/ -o asa_full --overwrite --png --title "Full ensemble"
   af3_ensemble_asa.py models/ --only dedup_out/models -o asa_reduced
   af3_ensemble_asa.py --compare asa_full asa_reduced -o asa_compare
   af3_ensemble_asa.py models/ --start 25 --exclude A:190-206 -o asa_no_tag
@@ -39,11 +41,12 @@ Examples
 import argparse, os, sys, time
 from af3_ensemble_dedup import BACKBONE, Ensemble, Log, MAX_THREADS, pmap
 from af3_ensemble_hbonds import Comparison, find_models, percent, plain, prepare, read_csv, resample, save_report, seed_of, write_csv
+from af3_ensemble_plots import add_options, check_options, draw, plot_files
 import numpy as np
 from scipy.spatial import cKDTree
 
 PROGRAM = "af3_ensemble_asa"
-OUTPUTS = ["asa.csv", "asa_per_model.csv", "rsa_per_model.csv", "models.csv", "compare_asa.csv", "report.json", "run.log"]
+OUTPUTS = ["asa.csv", "asa_per_model.csv", "rsa_per_model.csv", "models.csv", "compare_asa.csv", "report.json", "run.log"] + plot_files("af3_ensemble_asa")
 RESIDUE = ["chain", "number", "residue"]
 # largest ASA of a residue X in Gly-X-Gly, A2: Tien et al. 2013, Table 1, theoretical
 MAX_ASA = {"ALA": 129, "ARG": 274, "ASN": 195, "ASP": 193, "CYS": 167, "GLU": 223, "GLN": 225, "GLY": 104, "HIS": 224, "ILE": 197, "LEU": 201,
@@ -245,6 +248,7 @@ def run(argv, log):
     number.add_argument("--start", metavar="N", help="number given to residue 1 of the files, for input ranges and all output: 25 renumbers chain A only, "
                         "A:25,B:3 the chains named; --start 25 does what --offset 24 does")
     number.add_argument("--offset", type=int, default=0, help="instead of --start: added to the residue numbers of all chains (default 0)")
+    add_options(p)
     p.add_argument("--threads", type=int, default=min(MAX_THREADS, os.cpu_count() or 1), help=f"processes (default: all cores, {MAX_THREADS} at most)")
     args = p.parse_args(argv)
     if bool(args.input) == bool(args.compare):
@@ -255,6 +259,7 @@ def run(argv, log):
         p.error("--probe must be 0 to 10 A, and --slices 5 to 1000")
     if args.exposed < 0:
         p.error("--exposed cannot be negative")
+    check_options(p, args)
     began = time.time()
     prepare(args, PROGRAM, OUTPUTS)
     os.makedirs(args.out, exist_ok=True)
@@ -263,6 +268,7 @@ def run(argv, log):
             os.remove(os.path.join(args.out, f))
     log.open(os.path.join(args.out, "run.log"))
     (compare if args.compare else analyse)(args, log)
+    draw(args, "af3_ensemble_asa")
     print(f"\nResults in {args.out}/ ({time.time() - began:.0f} s)")
 
 
