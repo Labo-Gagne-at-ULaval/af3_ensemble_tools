@@ -133,6 +133,28 @@ python af3_ensemble_contacts.py --compare ct_full ct_reduced -o ct_compare
 
 His is left out of the salt bridges, as AlphaFold 3 does not say if it is charged; `--his` counts it. Residues next to each other in the sequence are left out of the hydrophobic interactions; `--separation 1` keeps them. `--hbonds` takes the results of `af3_ensemble_hbonds.py` and adds how often each salt bridge is also a hydrogen bond. `--start` and `--offset` renumber the residues, as in `af3_ensemble_dedup.py`.
 
+## Solvent accessible surface area
+
+`af3_ensemble_asa.py` gives the raw and relative solvent accessible surface area (ASA) of each residue over an ensemble, and compares two ensembles. It uses heavy atoms only, so it reads the AlphaFold 3 models as they are.
+
+```
+# the full ensemble, then only the models kept by af3_ensemble_dedup.py
+python af3_ensemble_asa.py models/ -o asa_full
+python af3_ensemble_asa.py models/ --only dedup_out/models -o asa_reduced
+
+# the two compared
+python af3_ensemble_asa.py --compare asa_full asa_reduced -o asa_compare
+```
+
+The raw ASA is computed as [FreeSASA](https://doi.org/10.12688/f1000research.7931.1) does by default (Lee & Richards, probe of 1.4 Å), without needing it: on 200 models of one protein of 182 residues, no residue differs by more than 0.01 Å². The relative ASA is its percentage of the theoretical maximum of [Tien et al. (2013)](https://doi.org/10.1371/journal.pone.0080635). It can exceed 100%, and does not hold for the ends of a chain, which are marked.
+
+- `asa.csv`: one line per residue, with the mean, SD, median, minimum and maximum of the raw (`asa_`, Å²) and relative (`rsa_`, %) values, and the percentage of models in which the residue is exposed (`percent_exposed_rsa25`: relative ASA above 25%, `--exposed`)
+- `asa_per_model.csv` and `rsa_per_model.csv`: each value, with one line per model and one column per residue
+- `models.csv`: total ASA and number of exposed residues of each model
+- `compare_asa.csv`: with `--compare`, the values of both ensembles and their difference
+
+`--exclude` removes residues such as a tag before the calculation, so the surface that they cover counts as exposed. `--start` and `--offset` renumber the residues, as in `af3_ensemble_dedup.py`.
+
 ## Licence
 
 The program is released under the [MIT License](LICENSE). The licence covers the program only. AlphaFold 3 models are subject to Google's [output terms of use](https://github.com/google-deepmind/alphafold3/blob/main/OUTPUT_TERMS_OF_USE.md), which restrict commercial use.
