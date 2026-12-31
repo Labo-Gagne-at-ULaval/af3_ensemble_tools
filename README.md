@@ -51,6 +51,8 @@ python af3_ensemble_dedup.py models/ --keep-interactions results_full -o reduced
 python af3_ensemble_query.py 47 results_full
 ```
 
+If you add the hydrogens with another program than ChimeraX, **the bonds to hydrogen must have their nuclear length (N–H about 1.01 Å)**: see [Hydrogens](docs/methods.md#hydrogens).
+
 If your protein does not start at residue 1, add for example `--start 30` to the commands that read the models. `--help` lists the options of each program.
 
 ## Documentation
