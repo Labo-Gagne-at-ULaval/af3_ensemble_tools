@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """
 Makes af3_ensemble_query.html, the graphical interface of af3_ensemble_query.py, in the folder of the scripts.
-Run it after any change to the scripts, to api.py or to page.html:  python gui/build.py
+Run it after any change to the scripts, to api.py or to page.template:  python gui/build.py
+page.template does not work when it is opened by itself: open af3_ensemble_query.html.
 The .html holds a copy of the scripts. With --check, nothing is written: it says whether the .html is up to date.
 """
 import json, os, sys
@@ -18,7 +19,7 @@ def read(*path):
 
 def main():
     files = {**{n: read(TOP, n) for n in SCRIPTS}, "api.py": read(HERE, "api.py")}
-    page = read(HERE, "page.html").replace("/*SCRIPTS*/", json.dumps(files, ensure_ascii=False).replace("</", "<\\/").replace("<!--", "<\\!--"))
+    page = read(HERE, "page.template").replace("/*SCRIPTS*/", json.dumps(files, ensure_ascii=False).replace("</", "<\\/").replace("<!--", "<\\!--"))
     out = os.path.join(TOP, "af3_ensemble_query.html")
     if "--check" in sys.argv[1:]:
         same = os.path.exists(out) and read(out) == page

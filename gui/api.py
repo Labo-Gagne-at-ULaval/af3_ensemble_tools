@@ -1,5 +1,5 @@
 """
-The Python side of the graphical interface. The page (page.html) runs it in the browser, beside the unchanged scripts, and calls:
+The Python side of the graphical interface. The page (page.template) runs it in the browser, beside the unchanged scripts, and calls:
   scan(slot)                what result folders were chosen for ensemble A or B
   load(slot, folders, ...)  reads them
   ask(question)             the same tables as af3_ensemble_query.py, as data
