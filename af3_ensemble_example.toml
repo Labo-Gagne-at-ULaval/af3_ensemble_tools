@@ -19,6 +19,7 @@
 
 [sort]
 #name = "tLRAT"                 # example: how the new names begin, instead of the name of the AlphaFold 3 job
+#naming = "scores"              # scores or seed: what the new names hold
 #job = "tlrat_na_cl"            # example: name of the AlphaFold 3 job, when it is not found by itself
 #ranking-score = 0.80           # example: lowest ranking_score of a selected model. Without cutoffs, all models are selected
 #ptm = 0.70                     # example

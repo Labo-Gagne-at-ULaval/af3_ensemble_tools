@@ -8,9 +8,13 @@ pLDDT go in one folder, the others in another. The files of AlphaFold 3 are copi
   2. They are ranked by ranking_score. Rank 1 is checked against <job>_model.cif, the best model according to AlphaFold 3.
   3. A model is selected when it reaches all the cutoffs given. A score without a cutoff is not used, so without any cutoff all the
      models are selected. The ipTM cutoff is not applied to a model without ipTM (a single chain).
-  4. Each model is copied with its two .json files, under a new name that holds its rank, seed, sample and scores:
-         NAME_RRR_sXXX-YY_rsRS_ptmPTM_iptmIPTM_plddtPLDDT.cif    e.g. tLRAT_0001_s021-03_rs88_ptm79_iptmNA_plddt84.cif
-     RRR is the rank by ranking_score, XXX the seed, YY the sample. The scores are multiplied by 100, except pLDDT.
+  4. Each model is copied with its two .json files, under a new name. --naming chooses what it holds:
+         scores  (default) rank, seed, sample and scores    tLRAT_0001_s021-03_rs88_ptm79_iptmNA_plddt84.cif
+         seed    rank, seed and sample                      tLRAT_0001_s021-03.cif
+     The rank is that by ranking_score among all the models, selected or not. The scores are multiplied by 100, except pLDDT.
+     models.csv gives the seed, sample and scores of each model, whatever its name.
+     The other programs recognise a model by its name: give another --name to each job that will be compared, or different models
+     could be taken as the same.
 
 Without the ions (--discard-ions)
   Ions (chains made of a single atom) are removed from the global pTM, ipTM and ranking_score, which are then used for the cutoffs,
@@ -38,19 +42,21 @@ Needs : Python 3.9+, numpy, scipy >= 1.9, matplotlib >= 3.5 for the plot, and af
 Examples
   af3_ensemble_sort.py af3_job/ --name tLRAT --dry-run
   af3_ensemble_sort.py af3_job/ --name tLRAT --ranking-score 0.80 --ptm 0.70 --iptm 0.80 --plddt 75 -o tLRAT_sorted
+  af3_ensemble_sort.py af3_job/ --name tLRAT --naming seed -o tLRAT_sorted
   af3_ensemble_sort.py af3_job/ --name tLRAT --ranking-score 0.80 --plddt 75 --discard-ions --png -o tLRAT_sorted --overwrite
 """
 import argparse, collections, csv, glob, json, os, re, shutil, sys, time
 from af3_ensemble_config import parse
 from af3_ensemble_dedup import JSONS, Log, MAX_THREADS, _cif_columns, pmap
-from af3_ensemble_hbonds import prepare, save_report, write_csv
+from af3_ensemble_hbonds import prepare, read_csv, save_report, write_csv
 from af3_ensemble_plots import add_options, check_options, draw, plot_files
 import numpy as np
 
 PROGRAM = "af3_ensemble_sort"
 SELECTED, DISCARDED, ALL = FOLDERS = ["sorted-selected", "sorted-discarded", "sorted-all"]
 OUTPUTS = ["models.csv", "ranking_scores_discard_ions.csv", "report.json", "run.log"] + plot_files("af3_ensemble_sort")
-OURS = re.compile(r".+_\d{3,}_s-?\d+-\d+_rs-?\d+_ptm\d+_iptm(\d+|NA)_plddt\d+(\.cif|_confidences\.json|_summary_confidences\.json)")  # the names given here
+NAMINGS = ["scores", "seed"]
+OURS = re.compile(r".+_\d{3,}_s-?\d+-\d+(_rs-?\d+_ptm\d+_iptm(\d+|NA)_plddt\d+)?(\.cif|_confidences\.json|_summary_confidences\.json)")  # the names given here
 SCORES = ["ranking_score", "ptm", "iptm", "plddt"]  # those that can have a cutoff
 IPTM_WEIGHT, DISORDER_WEIGHT, CLASH_WEIGHT = .8, .5, 100  # of the ranking_score, in confidences.py of AlphaFold 3
 MAD_SCALE = 1.4826  # makes the median absolute deviation equal to the SD when the values are normal
@@ -181,10 +187,12 @@ def without_ions(model):
 # ---------------------------------------------------------------- output
 def clear(out):
     """Removes the results of an earlier run, unless files that this program did not write are among them"""
+    table = os.path.join(out, "models.csv")
+    written = {t["model"] + end for t in read_csv(table) for end in (".cif", *JSONS)} if os.path.isfile(table) else None  # None: that run was stopped
     for d in FOLDERS:
         path = os.path.join(out, d)
         if os.path.isdir(path) and not os.path.islink(path):
-            other = [f for f in sorted(os.listdir(path)) if not OURS.fullmatch(f) and not f.startswith(".")]
+            other = [f for f in sorted(os.listdir(path)) if not (OURS.fullmatch(f) if written is None else f in written) and not f.startswith(".")]
             if other:
                 sys.exit(f"{path} holds other files than those of this program, e.g. {other[0]}; move them, or choose another output folder.")
         elif os.path.lexists(path):
@@ -201,10 +209,12 @@ def text(value, places=4):
     return "" if value is None else f"{value:.{places}f}"
 
 
-def new_name(model, name, width):
+def new_name(model, name, width, naming):
     part = lambda v, scale=100: "NA" if v is None else f"{round(scale * v):02d}"
-    return (f"{name}_{model['rank']:0{width}d}_s{model['seed']:03d}-{model['sample']:02d}_rs{part(model['ranking_score'])}_ptm{part(model['ptm'])}"
-            f"_iptm{part(model['iptm'])}_plddt{part(model['plddt'], 1)}")
+    short = f"{name}_{model['rank']:0{width}d}_s{model['seed']:03d}-{model['sample']:02d}"
+    if naming == "seed":
+        return short
+    return f"{short}_rs{part(model['ranking_score'])}_ptm{part(model['ptm'])}_iptm{part(model['iptm'])}_plddt{part(model['plddt'], 1)}"
 
 
 def copy_model(model, out, ions):
@@ -338,7 +348,7 @@ def sort_models(args, log):
     cutoffs = {k: getattr(args, k) for k in SCORES if getattr(args, k) is not None}
     for r, m in enumerate(models, 1):
         m["rank"] = r
-        m["model"] = new_name(m, name, max(3, len(str(n))))
+        m["model"] = new_name(m, name, max(3, len(str(n))), args.naming)
         m["reaches"] = {k: m[k] is None or m[k] >= c for k, c in cutoffs.items()}
         m["folder"] = SELECTED if all(m["reaches"].values()) else DISCARDED
     header = ["model", "folder", "rank", "seed", "sample", *SCORES] + ["ranking_score_af3"] * args.discard_ions
@@ -362,7 +372,7 @@ def sort_models(args, log):
     tell(f"Rank 1: seed {models[0]['seed']} sample {models[0]['sample']}, ranking_score {models[0]['ranking_score']:.3f}, {'selected' if models[0] in selected else 'discarded'}")
     statistics([("all", models), ("selected", selected), ("discarded", discarded)])
     save_report(args.out, {"program": PROGRAM, "kind": "sorted", "job": job, "name": name, "n_models": n, "n_seeds": n_seeds, "n_selected": len(selected),
-                           "settings": {"cutoffs": cutoffs, "discard_ions": args.discard_ions}})
+                           "settings": {"naming": args.naming, "cutoffs": cutoffs, "discard_ions": args.discard_ions}})
 
 
 def run(argv, log):
@@ -372,6 +382,8 @@ def run(argv, log):
     p.add_argument("--overwrite", action="store_true", help="replace the results of an earlier run in the output folder")
     p.add_argument("-n", "--dry-run", action="store_true", help="write nothing, only show how the models would be sorted")
     p.add_argument("--name", help="how the new names begin (default: the name of the AlphaFold 3 job)")
+    p.add_argument("--naming", choices=NAMINGS, default="scores", help="what the new names hold after --name: scores (default) for the rank, seed, sample and "
+                   "scores, seed for the rank, seed and sample only, see above")
     p.add_argument("--job", help="name of the AlphaFold 3 job (default: taken from <job>_ranking_scores.csv)")
     p.add_argument("--ranking-score", type=float, metavar="MIN", help="lowest ranking_score of a selected model (default: no cutoff)")
     p.add_argument("--ptm", type=float, metavar="MIN", help="lowest pTM, 0 to 1 (default: no cutoff)")
