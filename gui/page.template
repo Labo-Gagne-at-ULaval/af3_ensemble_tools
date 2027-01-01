@@ -44,6 +44,18 @@ th.l, td.l { text-align:left } tr.head td { font-weight:600; padding-top:12px; b
 .saves { display:flex; flex-wrap:wrap; gap:8px; margin:12px 0 } code { font:12.5px ui-monospace,Menlo,Consolas,monospace; background:#eef1f4; padding:2px 5px; border-radius:4px; overflow-wrap:anywhere }
 summary { cursor:pointer; color:var(--soft) } .two { display:grid; grid-template-columns:1fr 1fr; gap:8px }
 .count { font-size:13px; margin-top:6px }
+@media (min-width:901px) { #side { position:sticky; top:12px; align-self:start; max-height:calc(100vh - 84px); display:flex; flex-direction:column } #side > section:first-child { display:flex; flex-direction:column; min-height:0; flex:0 1 auto } #list { overflow-y:auto; flex:1 1 auto } #list:not(:empty) { min-height:60px } #side > section:last-child { overflow-y:auto; flex:0 2 auto; min-height:52px } }
+@media (max-width:900px) { #list { max-height:300px; overflow-y:auto } }
+#project-row { margin-bottom:8px } #project-row input { flex:1 1 90px; font-weight:600 }
+.bar { display:flex; gap:6px; flex-wrap:wrap; align-items:center; margin-bottom:8px } .bar button { padding:3px 9px; font-size:13.5px }
+#filter { margin-bottom:6px; padding:3px 8px }
+.ens { display:flex; gap:3px; align-items:center; border-radius:4px; padding:1px 2px } .ens:hover { background:#eef1f4 }
+.ens button { border:0; background:none; padding:1px 4px; line-height:1.45 } .ens .ab { width:22px; border:1px solid #c9d1da; background:#fff; font-size:12px; font-weight:600; color:var(--soft); padding:0; line-height:19px }
+.ens .ab.a { background:#000; border-color:#000; color:#fff } .ens .ab.b { background:#E69F00; border-color:#E69F00; color:#000 }
+.ens .name { flex:1; min-width:0; text-align:left; overflow:hidden; text-overflow:ellipsis; white-space:nowrap } .ens.on .name { font-weight:600 }
+.ens .n { font-size:12px; color:var(--soft); font-variant-numeric:tabular-nums } .ens.missing .name { color:var(--soft); text-decoration:line-through }
+dialog { border:1px solid var(--line); border-radius:8px; padding:18px 20px; width:min(560px,94vw); color:var(--ink) } dialog::backdrop { background:#1b243066 }
+.recent { display:flex; gap:10px; align-items:baseline; padding:3px 0 }
 </style>
 </head>
 <body>
@@ -65,17 +77,26 @@ summary { cursor:pointer; color:var(--soft) } .two { display:grid; grid-template
   <button type="button" id="dismiss">Dismiss</button>
 </aside>
 <main>
-<div>
-  <section id="ens-A"></section>
-  <section id="ens-B"></section>
+<div id="side">
+  <section>
+    <div class="row" id="project-row" hidden><input type="text" id="project-name" aria-label="Name of the project" placeholder="Name of the project"><button type="button" id="save-project">Save</button></div>
+    <div class="bar"><button type="button" class="main" id="open">Open project folder…</button><button type="button" id="add" hidden>Add folder…</button><button type="button" id="by-hand" hidden title="Choose the results of each program yourself">Define…</button></div>
+    <div id="project-info" class="small"></div>
+    <div class="bar" id="list-bar" style="margin:8px 0 4px" hidden><b id="list-count" style="flex:1"></b><button type="button" id="swap" title="Exchange A and B" aria-label="Exchange A and B">A ⇄ B</button></div>
+    <input type="text" id="filter" aria-label="Show only the ensembles whose name contains" placeholder="Filter by name" hidden>
+    <div id="list"></div>
+  </section>
   <section>
     <details id="settings"><summary>Settings</summary>
+      <div class="small">Show: <label style="display:inline;margin:0 8px"><input type="checkbox" id="show-tables" checked> tables</label><label style="display:inline;margin:0"><input type="checkbox" id="show-figure" checked> figure</label></div>
       <label for="offset">Residue numbers: add this to all numbers (offset)</label><input type="number" id="offset" step="1" placeholder="0">
       <label for="start">or: number of the first residue (start), e.g. 30, or A:30,B:5</label><input type="text" id="start">
       <div class="small"><p>Leave both empty when the results already have your numbers.</p></div>
       <label for="change">A change is large from (points)</label><input type="number" id="change" min="0.1" step="any" value="10">
       <label for="min">Page of one residue: hide interactions in fewer than (% of models)</label><input type="number" id="min" min="0" max="100" step="any" value="1">
       <label for="top">Rows in the lists of what changes or varies most</label><input type="number" id="top" min="1" step="1" value="15">
+      <label for="output">Save files in this folder of the project</label><input type="text" id="output" value="query_out">
+      <div class="small"><p id="output-note"></p></div>
     </details>
   </section>
 </div>
@@ -112,10 +133,11 @@ summary { cursor:pointer; color:var(--soft) } .two { display:grid; grid-template
   </section>
   <div id="error" class="error" role="alert" hidden></div>
   <section id="welcome">
+    <div id="recent"></div>
     <h2>To begin</h2>
-    <p>Under <b>Ensemble A</b>, choose the folder that contains the output folders of the four scripts:
-      <code>af3_ensemble_hbonds.py</code>, <code>af3_ensemble_contacts.py</code>, <code>af3_ensemble_asa.py</code> and <code>af3_ensemble_phipsi.py</code>. It can work with only some of them.</p>
-    <p>Your browser may ask whether to “upload” the files. This only lets the page read them; they are not sent anywhere.</p>
+    <p>Press <b>Open project folder…</b> and choose the folder that holds all your ensembles. The page finds the results in it, lists every ensemble on the left, and looks for its models.</p>
+    <p>An ensemble is a folder that holds the output folders of the measuring programs (hydrogen bonds, contacts, ASA and phi/psi); some can be missing. Choosing the folder of a single ensemble works too.</p>
+    <p>Your browser may ask whether to “upload” or “view” the files. This only lets the page read them; they are not sent anywhere.</p>
     <p class="small">The first start downloads Python for the browser (about 35 MB) and needs the internet. Later starts are faster.</p>
   </section>
   <section id="answer" hidden>
@@ -130,6 +152,9 @@ summary { cursor:pointer; color:var(--soft) } .two { display:grid; grid-template
   </section>
 </div>
 </main>
+<dialog id="edit"><form method="dialog"><h2>Ensemble</h2><div id="edit-body"></div><div class="row" style="margin-top:14px"><button class="main" id="edit-done" value="ok">Done</button><button type="button" id="edit-remove">Remove from the project</button></div></form></dialog>
+<dialog id="pick-project"><h2>This folder holds several projects</h2><div id="pick-body"></div></dialog>
+<input type="file" id="folder" webkitdirectory multiple hidden>
 <script type="application/json" id="scripts">/*SCRIPTS*/</script>
 <script>
 "use strict";
@@ -173,8 +198,8 @@ const steps = {
       py.FS.writeFile(path, new Uint8Array(await data.arrayBuffer()));
     }
   },
-  models({ slot, files }) {  // read only when needed
-    const top = "/models/" + slot;
+  models({ key, files }) {  // read only when needed
+    const top = "/models/" + key;
     if (py.FS.analyzePath(top).exists) py.FS.unmount(top); else py.FS.mkdirTree(top);
     py.FS.mount(py.FS.filesystems.WORKERFS, { blobs: files }, top);
     return top;
@@ -230,91 +255,477 @@ const start = busy("Loading Python (about 35 MB the first time)…", async () =>
   throw Object.assign(new Error("Python could not be loaded. The page needs the internet and access to cdn.jsdelivr.net, and a recent Chrome, Edge, Firefox or Safari. Check these, then reload the page. (" + problem.trim().split("\n").pop().slice(0, 200) + ")"), { told: true });
 });
 
-// ------------------------------------------------ the two ensembles
-const ens = { A: {}, B: {} };
-for (const slot of ["A", "B"]) {
-  const box = $("ens-" + slot), pick = el("input", { type: "file", multiple: true, hidden: true, webkitdirectory: true }), models = pick.cloneNode();
-  models.webkitdirectory = pick.webkitdirectory = true;
-  pick.id = "pick-" + slot; models.id = "models-" + slot;
-  ens[slot].ui = { info: el("div", { className: "count" }), choose: el("div"), models: el("span", { className: "small" }), name: el("input", { type: "text", id: "name-" + slot }) };
-  const ui = ens[slot].ui;
-  ui.more = el("div", { hidden: true }, el("label", { htmlFor: "name-" + slot }, "Name in the tables and figures"), ui.name,
-    el("div", { style: "margin-top:10px" }, el("button", { type: "button", onclick: () => models.click() }, "Choose models…"), " ", ui.models),
-    el("div", { className: "small" }, "Optional: the .cif or .pdb files, to make PyMOL scripts."));
-  box.append(el("h2", {}, `Ensemble ${slot}`, slot == "B" ? el("span", { className: "small", style: "font-weight:400" }, "  optional, to compare") : ""),
-    el("button", { type: "button", className: slot == "A" ? "main" : "", onclick: () => pick.click() }, "Choose results folder…"), pick, models, ui.choose, ui.info, ui.more);
-  pick.onchange = () => { const files = [...pick.files]; pick.value = ""; if (files.length) results(slot, files) };
-  models.onchange = () => { const files = [...models.files]; models.value = ""; if (files.length) mount(slot, files) };
-  ui.name.onchange = () => { if (ens[slot].loaded) read(slot) };
-}
-const path = f => (f.webkitRelativePath || f.name).replaceAll(",", "_");
+// ------------------------------------------------ folders. A root is a folder that the user chose. Chrome and Edge give a handle, which the
+// page may keep and write to; other browsers only give the list of its files, and the folder must be chosen again at each visit
+const PICKER = "showDirectoryPicker" in window, SUFFIX = ".af3project.json";
+const told = text => Object.assign(new Error(text), { told: true });
+const PROGRAMS = { af3_ensemble_hbonds: "H-bonds", af3_ensemble_contacts: "contacts", af3_ensemble_asa: "ASA", af3_ensemble_phipsi: "phi/psi" };
+const WANTED = /\.(csv|cif|pdb)$|^report\.json$|\.af3project\.json$/i;
+const parent = p => p.includes("/") ? p.slice(0, p.lastIndexOf("/")) : "", base = p => p.slice(p.lastIndexOf("/") + 1), join = (a, b) => a ? a + "/" + b : b;
+const fileOf = x => x.getFile ? x.getFile() : x, textOf = async x => (await fileOf(x)).text();
 
-async function results(slot, files) {
-  const e = ens[slot], keep = files.filter(f => /(^|\/)(report\.json|[^/]+\.csv)$/.test(path(f)));
-  $("error").hidden = true; e.loaded = null; e.ui.choose.replaceChildren(); e.ui.info.textContent = ""; e.ui.more.hidden = true; e.ui.name.value = path(files[0]).split("/")[0]; modes();
-  await start;
-  if (!started) return;
-  await busy(`Reading ensemble ${slot}…`, async () => {
-    await call("unload", { slot });
-    // only the folders with a report.json, so that nothing else of a big folder is read
-    const good = new Set(keep.filter(f => path(f).endsWith("report.json")).map(f => path(f).replace(/[^/]*$/, "")));
-    await send("results", { slot, files: keep.filter(f => good.has(path(f).replace(/[^/]*$/, ""))).map(f => ({ name: path(f), data: f })) });
-    e.programs = await call("scan", { slot });
-    if (e.programs.some(p => p.folders.length > 1)) {  // several results of one program: which ones?
-      e.ui.choose.append(el("p", { className: "small" }, "This folder holds several results. Choose those of this ensemble:"));
-      for (const p of e.programs) {
-        p.select = el("select", { id: `folder-${slot}-${p.program}` }, el("option", { value: "" }, "none"), ...p.folders.map(f => el("option", { value: f.folder }, `${f.label} (${f.models} models)`)));
-        p.select.value = p.folders.length == 1 ? p.folders[0].folder : "";
-        e.ui.choose.append(el("label", { htmlFor: p.select.id }, p.name), p.select);
+async function pickFolder(id) {  // -> { name, handle } or { name, files }, or null when nothing is chosen
+  if (PICKER) {
+    try { const handle = await showDirectoryPicker({ id: id || "af3", mode: "read" }); return { name: handle.name, handle } }
+    catch (e) { if (e.name == "AbortError") return null; throw e }
+  }
+  const input = $("folder");
+  return new Promise(yes => {
+    input.onchange = () => { const files = [...input.files]; input.value = ""; yes(files.length ? { name: (files[0].webkitRelativePath || "folder").split("/")[0], files } : null) };
+    input.oncancel = () => yes(null);
+    input.click();
+  });
+}
+async function scan(root) {  // what the folder holds: root.dirs is { folder: { file name: file } }, root.found the results of the programs
+  const dirs = new Map(), add = (d, n, x) => { if (!dirs.has(d)) dirs.set(d, new Map()); dirs.get(d).set(n, x) };
+  if (root.handle) {
+    const walk = async (handle, at, depth) => {
+      const below = [];
+      for await (const [name, h] of handle.entries()) {
+        if (h.kind == "file") { if (WANTED.test(name)) add(at, name, h) }
+        else if (!name.startsWith(".") && depth < 8) below.push(walk(h, join(at, name), depth + 1));
       }
-      e.ui.choose.append(el("button", { type: "button", style: "margin-top:8px", onclick: () => read(slot) }, "Read these"));
-      e.ui.more.hidden = false;
-    }
-  });
-  if (e.programs?.length && !e.ui.choose.childElementCount && $("error").hidden) await read(slot);
+      await Promise.all(below);
+    };
+    await walk(root.handle, "", 0);
+  } else for (const f of root.files) {
+    const p = f.webkitRelativePath.split("/").slice(1).join("/");
+    if (WANTED.test(f.name) && !/(^|\/)\./.test(p)) add(parent(p), f.name, f);
+  }
+  const found = [];
+  let compared = 0;
+  await Promise.all([...dirs].filter(([, files]) => files.has("report.json")).map(async ([path, files]) => {
+    try {
+      const r = JSON.parse(await textOf(files.get("report.json")));
+      if (!PROGRAMS[r.program]) return;
+      if (r.kind == "ensemble") found.push({ path, program: r.program, models: r.n_models, residues: r.residues.length }); else compared++;
+    } catch { }
+  }));
+  found.sort((a, b) => a.path.localeCompare(b.path, undefined, { numeric: true }));
+  Object.assign(root, { dirs, found, compared, missing: false });
 }
 
-async function read(slot) {
-  const e = ens[slot], folders = e.programs.map(p => p.select ? p.select.value : p.folders[0].folder).filter(Boolean);
-  $("error").hidden = true;
-  await busy(`Reading ensemble ${slot}…`, async () => {
-    if (!folders.length) throw Object.assign(new Error("Choose at least one folder of results."), { told: true });
-    e.loaded = null; modes();
-    e.loaded = await call("load", { slot, folders, label: e.ui.name.value.trim() || slot, start: $("start").value.trim(), offset: +$("offset").value || 0 });
-    e.ui.info.replaceChildren(el("b", {}, `${e.loaded.models} models`), `, ${e.loaded.residues.length} residues: ${e.loaded.settings.map(s => s.name).join(", ")}`,
-      ...e.loaded.notes.map(t => el("div", { className: "note" }, t)));
-    e.ui.more.hidden = false;
+// ------------------------------------------------ the project
+const fresh = () => ({ id: crypto.randomUUID?.().slice(0, 8) || String(Date.now()), name: "", saved: false, dirty: false, roots: [], list: [], A: null, B: null, other: {} });
+let project = fresh(), serial = 0;
+const byId = id => project.list.find(e => e.id == id), A = () => byId(project.A), B = () => byId(project.B);
+const rootOf = e => project.roots.find(r => r.id == e.root);
+function changed() { project.dirty = true; header() }
+addEventListener("beforeunload", e => { if (project.dirty) e.preventDefault() });
+
+function unique(name, self) {
+  const taken = new Set(project.list.filter(e => e != self).map(e => e.name));
+  let out = name || "ensemble";
+  for (let k = 2; taken.has(out); k++) out = `${name || "ensemble"} (${k})`;
+  return out;
+}
+function define(root, results, name) {  // results: { program: path }
+  const e = { id: "e" + ++serial, name: unique(name), root: root.id, results, models: null };
+  project.list.push(e);
+  return e;
+}
+const sizeOf = e => Math.max(0, ...Object.entries(e.results).map(([p, path]) => rootOf(e)?.found?.find(f => f.path == path && f.program == p)?.models || 0));
+
+function detect(root) {  // the ensembles of a folder that are not in the project yet: output folders that are side by side belong together
+  const known = new Set(project.list.filter(e => e.root == root.id).flatMap(e => Object.values(e.results)));
+  const groups = new Map(), put = (k, f) => groups.set(k, [...(groups.get(k) || []), f]);
+  for (const f of root.found) if (!known.has(f.path)) put(f.path ? parent(f.path) : "", f);
+  const made = [], single = v => new Set(v.map(f => f.program)).size == v.length;
+  const add = (v, name) => made.push([v, name]);
+  for (const [at, v] of groups) {
+    if (single(v)) { add(v, at ? base(at) : root.name); continue }
+    const split = new Map();  // hb_full, asa_full, hb_reduced...: by what follows or precedes the name of the program
+    for (const f of v) {
+      const words = base(f.path).split(/[_\-. ]+/), rest = words.filter(w => !/^(hb|hbonds?|h|bonds|ct|contacts?|asa|sasa|pp|phipsi|phi|psi|out|af3|ensemble)$/i.test(w)).join("_");
+      split.set(rest, [...(split.get(rest) || []), f]);
+    }
+    for (const [rest, w] of split) {
+      if (single(w)) add(w, rest || (at ? base(at) : root.name));
+      else for (const f of w) add([f], base(f.path));
+    }
+  }
+  const count = {};
+  for (const [, n] of made) count[n] = (count[n] || 0) + 1;
+  const out = made.map(([v, n]) => define(root, Object.fromEntries(v.map(f => [f.program, f.path])), count[n] > 1 ? parent(v[0].path) || n : n));
+  return out;
+}
+async function findModels(e) {  // the folder that holds the models of an ensemble, with hydrogens if there is one
+  const root = rootOf(e), path = Object.values(e.results)[0], csv = root.dirs.get(path)?.get("models.csv");
+  if (!csv) return;
+  const names = (await textOf(csv)).split(/\r?\n/).slice(1).map(t => t.split(",")[0].replace(/^"|"$/g, "")).filter(Boolean);
+  const some = [0, .3, .6, 1].map(t => names[Math.round(t * (names.length - 1))]);
+  let best = null;
+  for (const r of project.roots) for (const [dir, files] of r.dirs || []) {
+    const has = end => some.every(n => files.has(n + end + ".cif") || files.has(n + end + ".pdb"));
+    const score = !names.length ? 0 : has("_H") ? 2 : has("") ? 1 : 0;
+    if (score > (best?.score || 0)) best = { score, root: r.id, path: dir };
+  }
+  if (best) e.models = { root: best.root, path: best.path };
+}
+
+async function addFolder(got, first) {  // returns the ensembles that it adds
+  if (!got) return [];
+  let root = null;
+  for (const r of project.roots) {
+    if (r.handle && got.handle && await r.handle.isSameEntry(got.handle)) root = r;
+    else if (r.handle && got.handle && await r.handle.resolve(got.handle)) { root = r; got = { name: r.name, handle: r.handle } }  // inside a folder that is already open
+    else if (!root && r.missing && r.name == got.name || !r.handle && !got.handle && r.name == got.name) root = r;
+  }
+  const trial = { ...got }, again = !!root;
+  await scan(trial);
+  if (root && !root.handle && !trial.handle && !root.missing && project.list.some(e => e.root == root.id && Object.values(e.results).some(p => !trial.found.some(f => f.path == p)))) root = null;  // another folder of the same name
+  if (!root) { root = { id: project.roots.reduce((m, r) => Math.max(m, r.id + 1), 0), name: got.name }; project.roots.push(root) }
+  Object.assign(root, trial, { name: root.name });
+  for (const e of project.list) if (e.root == root.id) e.loaded = null;
+  const made = detect(root);
+  for (const e of project.list) if (!e.models && !rootOf(e).missing) await findModels(e);
+  if (!made.length && !first && !again && !root.dirs.size) { project.roots = project.roots.filter(r => r != root); throw told("This folder holds no results and no models.") }
+  if (!made.length && first && !project.list.length) {
+    const only = root.compared;
+    project = fresh();
+    throw told(only ? "This folder holds only comparisons of two ensembles, not the results of one." : "This folder holds no results of the measuring programs. Choose the folder that contains their output folders, or a folder above it.");
+  }
+  return made;
+}
+
+// ------------------------------------------------ the project file
+const slug = t => t.trim().replace(/[^\p{L}\p{N}._-]+/gu, "_").replace(/^[._]+/, "") || "project";
+const SETTINGS = ["offset", "start", "change", "min", "top", "output", "colour"];
+function describe() {
+  const settings = { ...project.other.settings, ...Object.fromEntries(SETTINGS.map(k => [k, $(k).value.trim()])), show_tables: $("show-tables").checked, show_figure: $("show-figure").checked, figure_title: figureTitle };
+  return { ...project.other, format: "af3_ensemble project", version: 1, id: project.id, name: project.name,
+    about: "Made by af3_ensemble_query.html. Folder 0 is the folder that holds this file; all paths are relative to their folder.",
+    folders: project.roots.map(r => ({ id: r.id, name: r.name })),
+    ensembles: project.list.map(e => ({ name: e.name, folder: e.root, results: e.results, models: e.models && { folder: e.models.root, path: e.models.path } })),
+    settings, last: { A: A()?.name ?? null, B: B()?.name ?? null, question: questionState() } };
+}
+function adopt(config, roots) {  // the project of a file; roots: the folders that are open, by id
+  if (config?.format != "af3_ensemble project" || !Array.isArray(config.ensembles) || !Array.isArray(config.folders)) throw told("This is not a project file of this page.");
+  if (config.version > 1) throw told("This project was saved by a later version of the page. Use that version to open it.");
+  forgetAll();
+  project = { ...fresh(), id: config.id, name: config.name || "", saved: true, other: config };
+  project.roots = config.folders.map(f => roots.get(f.id) ? Object.assign(roots.get(f.id), { id: f.id, name: f.id ? f.name : roots.get(f.id).name }) : { id: f.id, name: f.name, missing: true });
+  for (const c of config.ensembles) {
+    const e = { id: "e" + ++serial, name: unique(c.name), root: c.folder, results: c.results || {}, models: c.models ? { root: c.models.folder, path: c.models.path } : null };
+    if (rootOf(e)) project.list.push(e);
+  }
+  const s = config.settings || {}, q = config.last?.question;
+  for (const k of SETTINGS) if (typeof s[k] == "string") $(k).value = s[k];
+  $("show-tables").checked = s.show_tables !== false; $("show-figure").checked = s.show_figure !== false;
+  figureTitle = s.figure_title || "";
+  const named = n => project.list.find(e => e.name == n)?.id ?? null;
+  project.A = named(config.last?.A); project.B = named(config.last?.B);
+  header();
+  if (q) restore(q);
+}
+function missingFiles(e) {  // why an ensemble cannot be read now
+  const r = rootOf(e);
+  if (r.missing) return `The folder “${r.name}” is not open.`;
+  const gone = Object.values(e.results).filter(p => !r.dirs.get(p)?.has("report.json"));
+  return gone.length ? `Not found in “${r.name}”: ${gone.join(", ")}` : Object.keys(e.results).length ? "" : "No results are chosen.";
+}
+const memory = {  // the recent projects, kept by the browser. Without it, all works but the list of recent projects
+  open: () => new Promise((yes, no) => { const r = indexedDB.open("af3_ensemble", 1); r.onupgradeneeded = () => r.result.createObjectStore("projects", { keyPath: "id" }); r.onsuccess = () => yes(r.result); r.onerror = () => no(r.error) }),
+  async run(how, work) { try { const db = await this.open(), t = db.transaction("projects", how), r = work(t.objectStore("projects")); return await new Promise((yes, no) => { t.oncomplete = () => yes(r.result); t.onerror = t.onabort = () => no(t.error) }) } catch (e) { console.warn("No list of recent projects:", e); return null } },
+  all() { return this.run("readonly", s => s.getAll()) }, get(id) { return this.run("readonly", s => s.get(id)) },
+  put(v) { return this.run("readwrite", s => s.put(v)) }, drop(id) { return this.run("readwrite", s => s.delete(id)) },
+};
+async function remember() {
+  const kept = await memory.put({ id: project.id, name: project.name, time: Date.now(), config: describe(), roots: project.roots.map(r => ({ id: r.id, name: r.name, handle: r.handle })) });
+  history.replaceState(history.state, "", kept == null ? location.pathname : "#project=" + project.id);
+  document.title = (project.name || "AF3 ensemble query") + (project.name ? " – AF3 ensemble query" : "");
+  return kept != null;
+}
+async function openProject(got) {
+  if (!got) return;
+  if (project.dirty && !confirm(`The changes to “${project.name || "this project"}” are not saved. Leave it?`)) return;
+  await busy("Looking for ensembles…", async () => {
+    await scan(got);
+    const files = [...(got.dirs.get("") || [])].filter(([n]) => n.toLowerCase().endsWith(SUFFIX));
+    if (!files.length) return begin(got);
+    let pick = files[0];
+    if (files.length > 1) pick = await new Promise(yes => {
+      const box = $("pick-project");
+      $("pick-body").replaceChildren(...files.map(f => el("div", { className: "recent" }, el("button", { type: "button", className: "link", onclick: () => { box.close(); yes(f) } }, f[0].slice(0, -SUFFIX.length)))));
+      box.oncancel = () => yes(null); box.showModal();
+    });
+    if (pick) await resume(await readProject(pick[1]), new Map([[0, got]]));
   });
-  modes();
-  if (e.loaded && !(slot == "B" && !ens.A.loaded)) {
-    if (slot == "B") document.querySelector("[name=mode][value=two]").checked = true, modes();
-    ask(false);
+}
+async function readProject(file) { try { return JSON.parse(await textOf(file)) } catch { throw told("The project file cannot be read; it is not valid JSON.") } }
+async function begin(got) {  // a folder without a project file: every ensemble in it
+  forgetAll(); project = fresh(); project.name = got.name;
+  try { await addFolder(got, true) } finally { header() }
+  history.replaceState(null, "", location.pathname);
+  project.A = project.list[0].id;
+  document.querySelector("[name=mode][value=one]").checked = true; $("residues").value = "";
+  header(); later();
+}
+async function resume(config, roots) {  // roots: the folders that can be read now
+  const old = await memory.get(config.id);
+  for (const r of old?.roots || []) if (r.id && r.handle && !roots.has(r.id) && await r.handle.queryPermission({ mode: "read" }) == "granted") { const root = { name: r.name, handle: r.handle }; await scan(root); roots.set(r.id, root) }
+  adopt(config, roots);
+  for (const r of project.roots) if (r.missing) r.known = old?.roots.find(x => x.id == r.id)?.handle;
+  if (!A() || missingFiles(A())) project.A = project.list.find(e => !missingFiles(e))?.id ?? null;
+  if (B() && missingFiles(B())) project.B = null;
+  await remember();
+  header(); later();
+}
+const later = () => setTimeout(() => A() && ask(false));  // after the message of the present work is gone
+async function locate(r) {  // a folder of the project that is not open
+  let got = null;
+  if (r.known && await r.known.requestPermission({ mode: "read" }) == "granted") got = { name: r.name, handle: r.known };
+  got ||= await pickFolder();
+  if (!got) return;
+  await busy("Reading the folder…", async () => {
+    const wanted = project.list.filter(e => e.root == r.id).flatMap(e => Object.values(e.results));
+    await scan(got);
+    if (wanted.length && !wanted.some(p => got.dirs.get(p)?.has("report.json"))) throw told(`“${got.name}” does not hold the results of “${r.name}” that the project uses.`);
+    Object.assign(r, got, { name: r.name, missing: false });
+    if (!A() && !(project.A = project.list.find(e => !missingFiles(e))?.id ?? null)) return;
+    await remember(); header(); later();
+  });
+}
+async function writable() {  // may files be written in the folder of the project? Asked at the first file
+  const h = project.roots[0]?.handle;
+  if (!h || !project.saved) return false;
+  return await h.queryPermission({ mode: "readwrite" }) == "granted" || await h.requestPermission({ mode: "readwrite" }) == "granted";
+}
+async function write(dir, name, bytes) { const w = await (await dir.getFileHandle(name, { create: true })).createWritable(); await w.write(bytes); await w.close() }
+async function saveProject() {
+  $("error").hidden = true;
+  project.name = $("project-name").value.trim() || project.roots[0].name;
+  const name = slug(project.name) + SUFFIX, root = project.roots[0], before = project.saved;
+  project.saved = true;
+  await busy("Saving the project…", async () => {
+    const config = describe(), text = JSON.stringify(config, null, 2) + "\n";
+    let said;
+    if (root.handle && await writable()) {
+      const there = await root.handle.getFileHandle(name).catch(() => null);
+      if (there) {
+        const old = await textOf(there).then(JSON.parse).catch(() => ({}));
+        if (old.id != project.id && !confirm(`${name} exists already, and is another project. Replace it?`)) { project.saved = before; return }
+      }
+      await write(root.handle, name, text);
+      said = `Saved as ${root.name}/${name}.`;
+    } else {
+      download(name, text);
+      said = `${name} was downloaded. Move it to the folder “${root.name}”, so that the page finds it there.`;
+    }
+    project.other = config; project.dirty = false;
+    const kept = await remember();
+    header();
+    $("project-info").append(el("div", {}, said + (kept ? " To come back to it, bookmark this page now (Ctrl-D, or ⌘-D)." : "")));
+  });
+}
+
+// ------------------------------------------------ reading the results. They stay in memory, the oldest leave when there are too many
+const MEMORY = 12000;  // models
+function forgetAll() { for (const e of project.list) if (e.loaded && started) call("unload", { slot: e.id }); mounted.clear(); shown = colours = null }
+async function ensure(e) {
+  e.used = Date.now();
+  if (e.loaded) return e.loaded;
+  return e.reading ||= (async () => {
+    try {
+      const why = missingFiles(e);
+      if (why) throw told(`${e.name}: ${why}`);
+      const root = rootOf(e), files = [], clean = p => join(root.name, p).replaceAll(",", "_"), paths = Object.values(e.results);
+      for (const p of paths) for (const [n, x] of root.dirs.get(p)) if (/^report\.json$|\.csv$/.test(n)) files.push([p, n, x]);
+      const data = await Promise.all(files.map(async ([p, n, x]) => ({ name: join(clean(p), n), data: await fileOf(x) })));
+      let total = project.list.reduce((t, x) => t + (x.loaded?.models || 0), sizeOf(e));
+      for (const x of project.list.filter(x => x.loaded && x != e && x.id != project.A && x.id != project.B).sort((a, b) => a.used - b.used)) {
+        if (total <= MEMORY) break;
+        total -= x.loaded.models; x.loaded = null; await call("unload", { slot: x.id });
+      }
+      await send("results", { slot: e.id, files: data });
+      e.loaded = await call("load", { slot: e.id, folders: paths.map(p => `/ensembles/${e.id}/${clean(p)}`), label: e.name, start: $("start").value.trim(), offset: +$("offset").value || 0 });
+      return e.loaded;
+    } finally { e.reading = null }
+  })();
+}
+async function ahead() {  // reads the other ensembles while nothing else is asked, so that changing to one is immediate
+  const mine = turn;
+  await new Promise(r => setTimeout(r, 800));
+  while (started && mine == turn && !jobs) {
+    const total = project.list.reduce((t, e) => t + (e.loaded?.models || 0), 0);
+    const next = project.list.find(e => !e.loaded && !e.reading && !e.bad && !missingFiles(e) && total + sizeOf(e) <= MEMORY);
+    if (!next) break;
+    try { await ensure(next) } catch (x) { next.bad = true }  // the message comes when it is chosen
   }
 }
-async function mount(slot, files) {
-  const keep = files.filter(f => /\.(cif|pdb)$/i.test(f.name)), e = ens[slot];
-  await start;
-  await busy("Listing the models…", async () => {
-    if (!keep.length) throw Object.assign(new Error("There are no .cif or .pdb files in this folder."), { told: true });
-    e.folder = await send("models", { slot, files: keep.map(f => ({ name: path(f), data: f })) });
-    e.ui.models.textContent = `${keep.length} files`;
-  });
-  if (shown) saves(shown);
+const mounted = new Map();
+async function mount(e) {  // the models of an ensemble, for PyMOL
+  const r = project.roots.find(r => r.id == e.models.root), key = `${r.id}:${e.models.path}`;
+  if (r.missing) throw told(`The models of ${e.name} are in “${r.name}”, which is not open.`);
+  if (!mounted.has(key)) {
+    const files = [...(r.dirs.get(e.models.path) || [])].filter(([n]) => /\.(cif|pdb)$/i.test(n));
+    if (!files.length) throw told(`There are no models in ${join(r.name, e.models.path)}.`);
+    const data = await Promise.all(files.map(async ([name, x]) => ({ name, data: await fileOf(x) })));
+    mounted.set(key, await send("models", { key: "m" + mounted.size, files: data }));
+  }
+  return mounted.get(key);
 }
+
+// ------------------------------------------------ the list of ensembles
+function header() {
+  const on = project.list.length > 0;
+  $("project-row").hidden = $("add").hidden = $("by-hand").hidden = $("list-bar").hidden = !on;
+  $("open").className = on ? "" : "main"; $("open").textContent = on ? "Open…" : "Open project folder…";
+  if (document.activeElement != $("project-name")) $("project-name").value = project.name;
+  $("save-project").textContent = project.dirty || !project.saved ? "Save •" : "Save"; $("save-project").title = project.dirty || !project.saved ? "Save the project (not saved yet)" : "Save the project";
+  $("list-count").textContent = `${project.list.length} ensemble${project.list.length == 1 ? "" : "s"}`;
+  $("project-info").replaceChildren(...project.roots.filter(r => r.missing).map(r => el("div", { className: "note" }, `The folder “${r.name}” must be opened again. `, el("button", { type: "button", className: "link", onclick: () => locate(r).catch(fail) }, "Open it…"))));
+  $("output-note").textContent = project.roots[0]?.handle ? project.saved ? `In “${project.roots[0].name}”. A file is never replaced: a number is added to the name.` : "Once the project is saved. Until then, files go to the download folder of the browser."
+    : "With this browser, files go to its download folder. Chrome and Edge can write in the folder of the project.";
+  list(); modes();
+}
+function list() {
+  const many = project.list.length > 12, word = $("filter").value.trim().toLowerCase();
+  $("filter").hidden = !many; $("swap").hidden = project.list.length < 2; $("swap").disabled = !(A() && B());
+  const at = document.activeElement?.closest?.(".ens")?.dataset.id, which = document.activeElement?.dataset?.part, two = mode() == "two";
+  $("list").replaceChildren(...project.list.filter(e => !many || e.name.toLowerCase().includes(word)).map(e => {
+    const why = missingFiles(e), a = e.id == project.A, b = two && e.id == project.B;
+    const row = el("div", { className: "ens" + (a || b ? " on" : "") + (why ? " missing" : "") },
+      el("button", { type: "button", className: "ab" + (a ? " a" : ""), "data-part": "a", "aria-pressed": a, "aria-label": `${e.name} as A`, title: "Show it as A", onclick: () => choose(e, "A") }, "A"),
+      project.list.length > 1 ? el("button", { type: "button", className: "ab" + (b ? " b" : ""), "data-part": "b", "aria-pressed": b, "aria-label": `${e.name} as B, to compare`, title: b ? "Stop comparing" : "Compare A with it", onclick: () => choose(e, "B") }, "B") : null,
+      el("button", { type: "button", className: "name", "data-part": "name", title: why || `${e.name}\n${Object.entries(e.results).map(([p, x]) => `${PROGRAMS[p]}: ${join(rootOf(e).name, x)}`).join("\n")}\nDouble-click to rename`, onclick: () => choose(e, "A"), ondblclick: () => edit(e) }, e.name),
+      el("span", { className: "n", title: "models" }, sizeOf(e) || "?"),
+      el("button", { type: "button", "data-part": "edit", title: "Name, results and models", "aria-label": `Change ${e.name}`, onclick: () => edit(e) }, "✎"));
+    row.dataset.id = e.id;
+    return row;
+  }));
+  if (at) $("list").querySelector(`[data-id="${at}"] [data-part="${which}"]`)?.focus({ preventScroll: true });
+}
+$("filter").oninput = list;
+$("list").onkeydown = e => {  // the arrows go from one ensemble to the next
+  if (e.key != "ArrowDown" && e.key != "ArrowUp") return;
+  e.preventDefault();
+  const rows = [...$("list").children], k = rows.indexOf(document.activeElement.closest(".ens")), next = rows[k + (e.key == "ArrowDown" ? 1 : -1)];
+  if (!next) return;
+  const b = document.activeElement.dataset.part == "b";
+  next.querySelector(b ? "[data-part=b]" : "[data-part=name]").focus();
+  choose(byId(next.dataset.id), b ? "B" : "A", true);
+};
+function choose(e, as, keep) {
+  const why = missingFiles(e), two = mode() == "two";
+  if (why) return fail(told(`${e.name}: ${why}`));
+  const radio = v => document.querySelector(`[name=mode][value=${v}]`).checked = true;
+  if (as == "A") {
+    if (project.A == e.id) return;
+    if (two && project.B == e.id) project.B = project.A;
+    project.A = e.id;
+  } else if (two && project.B == e.id) { if (keep) return; project.B = null; radio("one") }
+  else {
+    if (project.A == e.id) { if (!B()) return fail(told("This ensemble is A already. Choose another one as B.")); project.A = project.B }
+    project.B = e.id; modes(); radio("two");
+  }
+  colours = null; list(); ask();
+}
+$("swap").onclick = () => { [project.A, project.B] = [project.B, project.A]; colours = null; list(); ask() };
+
+function edit(e, isNew) {
+  const body = $("edit-body"), root = { now: e.root }, name = el("input", { type: "text", id: "edit-name", value: e.name });
+  const some = project.roots.filter(r => !r.missing);
+  const pick = (id, options, value) => { const s = el("select", { id }, ...options.map(([v, t]) => el("option", { value: v }, t))); if (value && !options.some(([v]) => v == value)) s.append(el("option", { value }, "(not found) " + value.split("\n")[1])); s.value = value || ""; return s };
+  const where = (r, p) => project.roots.length > 1 || !p ? join(r.name, p) : p;
+  const selects = Object.entries(PROGRAMS).map(([p, label]) => [p, label, pick("edit-" + p, [["", "none"], ...some.flatMap(r => r.found.filter(f => f.program == p).map(f => [`${r.id}\n${f.path}`, `${where(r, f.path)} (${f.models} models)`]))], e.results[p] != null ? `${e.root}\n${e.results[p]}` : "")]);
+  const models = pick("edit-models", [["", "none"], ...some.flatMap(r => [...r.dirs].map(([d, files]) => [d, [...files.keys()].filter(n => /\.(cif|pdb)$/i.test(n)).length]).filter(([, n]) => n).map(([d, n]) => [`${r.id}\n${d}`, `${where(r, d)} (${n} files)`]))], e.models ? `${e.models.root}\n${e.models.path}` : "");
+  const problem = el("div", { className: "error", hidden: true });
+  body.replaceChildren(el("label", { htmlFor: "edit-name" }, "Name in the list, the tables and the figures"), name, el("h3", {}, "Results"),
+    ...selects.flatMap(([p, label, s]) => [el("label", { htmlFor: s.id }, label), s]), el("h3", {}, "Models, for PyMOL scripts"), models,
+    el("p", { className: "small" }, "The lists hold what was found in the folders of the project. If something is missing, close this and press “Add folder…”."), problem);
+  const box = $("edit"), drop = () => { project.list = project.list.filter(x => x != e); if (project.A == e.id) project.A = null; if (project.B == e.id) project.B = null };
+  $("edit-remove").hidden = !!isNew;
+  $("edit-remove").onclick = () => {
+    if (!confirm(`Remove “${e.name}” from the project? Its files are not touched.`)) return;
+    const shownNow = project.A == e.id || project.B == e.id;
+    drop(); box.close(); if (e.loaded) call("unload", { slot: e.id });
+    if (!project.A) project.A = project.list.find(x => !missingFiles(x) && x.id != project.B)?.id ?? null;
+    changed(); if (shownNow && A()) ask(false); else if (!A()) { $("answer").hidden = $("strip").hidden = true; $("welcome").hidden = false }
+  };
+  box.oncancel = () => { if (isNew) { drop(); header() } };
+  box.querySelector("form").onsubmit = ev => {
+    const chosen = selects.filter(([, , s]) => s.value).map(([p, , s]) => [p, +s.value.split("\n")[0], s.value.split("\n")[1]]);
+    const say = t => { ev.preventDefault(); problem.hidden = false; problem.textContent = t };
+    if (!chosen.length) return say("Choose the results of at least one program.");
+    if (new Set(chosen.map(c => c[1])).size > 1) return say("The results of one ensemble must be in the same opened folder.");
+    const results = Object.fromEntries(chosen.map(([p, , path]) => [p, path])), m = models.value.split("\n");
+    const same = !isNew && chosen[0][1] == e.root && JSON.stringify(Object.entries(results).sort()) == JSON.stringify(Object.entries(e.results).sort());
+    const called = unique(name.value.trim() || e.name, e), renamed = called != e.name;
+    Object.assign(e, { name: called, root: chosen[0][1], models: models.value ? { root: +m[0], path: m[1] } : null, bad: false });
+    if (!same) { e.results = results; e.loaded = null }
+    changed();
+    if (isNew) return choose(e, "A");
+    const go = async () => { if (renamed && e.loaded) { e.loaded.notes = []; await call("rename", { slot: e.id, label: called }) } if (e.id == project.A || e.id == project.B) await ask(false) };
+    go().catch(fail);
+  };
+  box.showModal(); name.select();
+}
+$("by-hand").onclick = () => { const r = project.roots.find(r => !r.missing); if (r) edit(define(r, {}, "new ensemble"), true) };
+$("project-name").oninput = () => { project.name = $("project-name").value.trim(); changed() };
+$("project-name").onkeydown = e => { if (e.key == "Enter") saveProject() };
+$("save-project").onclick = saveProject;
+$("open").onclick = async () => { $("error").hidden = true; try { await openProject(await pickFolder()) } catch (e) { fail(e) } };
+$("add").onclick = async () => {
+  $("error").hidden = true;
+  const got = await pickFolder().catch(fail);
+  if (got) await busy("Looking for ensembles…", async () => {
+    const made = await addFolder(got);
+    changed();
+    $("project-info").append(el("div", {}, made.length ? `${made.length} ensemble${made.length == 1 ? "" : "s"} added.` : "No new ensemble in this folder. Its models, if any, can be chosen with ✎."));
+    if (!A() && made.length) { project.A = made[0].id; later() }
+  });
+  ahead();
+};
+
+// ------------------------------------------------ coming back to a project
+async function comeBack(p) {
+  $("error").hidden = true;
+  const main = p.roots.find(r => r.id == 0);
+  if (!main?.handle) return openRemembered(p, await pickFolder());
+  if (await main.handle.queryPermission({ mode: "read" }) != "granted" && await main.handle.requestPermission({ mode: "read" }) != "granted") return;
+  return openRemembered(p, { name: main.name, handle: main.handle });
+}
+async function openRemembered(p, got) {  // the file of the project, or what the browser kept when the file is not there
+  if (!got) return;
+  await busy("Opening the project…", async () => {
+    try { await scan(got) } catch (e) { throw e.name == "NotFoundError" ? told(`The folder “${got.name}” is not there any more. Press “Open project folder…” and choose it where it is now.`) : e }
+    for (const [n, f] of got.dirs.get("") || []) if (n.toLowerCase().endsWith(SUFFIX)) {
+      const c = await readProject(f).catch(() => null);
+      if (c?.id == p.id) return resume(c, new Map([[0, got]]));
+    }
+    if (!got.found.length) throw told(`There are no results in “${got.name}”. The project “${p.name}” was in “${p.roots[0]?.name}”.`);
+    await resume(p.config, new Map([[0, got]]));
+  });
+}
+(async () => {
+  const all = (await memory.all() || []).sort((a, b) => b.time - a.time), id = location.hash.match(/^#project=([\w-]+)/)?.[1], asked = all.find(p => p.id == id);
+  const line = p => { const row = el("div", { className: "recent" }, el("button", { type: "button", className: "link", onclick: () => comeBack(p).catch(fail) }, p.name), el("span", { className: "small" }, `${p.config.ensembles.length} ensembles, folder “${p.roots[0]?.name}”, ${new Date(p.time).toLocaleDateString()}`),
+    el("button", { type: "button", className: "link small", title: "Takes it off this list; no file is deleted", onclick: async () => { await memory.drop(p.id); row.remove() } }, "forget")); return row };
+  const others = all.filter(p => p != asked).slice(0, 10);
+  if (asked) {
+    document.title = asked.name + " – AF3 ensemble query";
+    $("recent").append(el("h2", {}, `Project “${asked.name}”`), el("p", {}, el("button", { type: "button", className: "main", id: "resume", onclick: () => comeBack(asked).catch(fail) }, `Open “${asked.name}”`)),
+      el("p", { className: "small" }, asked.roots[0]?.handle ? "The browser asks whether the page may see the folder again." : `Choose the folder “${asked.roots[0]?.name}” again: this browser does not remember folders.`));
+    const h = asked.roots[0]?.handle;
+    if (h && await h.queryPermission({ mode: "read" }) == "granted") comeBack(asked).catch(fail);
+  } else if (id) $("recent").append(el("div", { className: "note" }, "This bookmark is for a project that this browser does not know. Open its folder: the project file is there."));
+  if (others.length) $("recent").append(el("h2", {}, "Recent projects"), ...others.map(line), el("br"));
+})().catch(console.warn);
 
 // ------------------------------------------------ the question
 const mode = () => document.querySelector("[name=mode]:checked").value;
 function modes() {
   const two = document.querySelector("[name=mode][value=two]");
-  two.disabled = !(ens.A.loaded && ens.B.loaded);
+  two.disabled = project.list.filter(e => !missingFiles(e)).length < 2;
   if (two.disabled && two.checked) document.querySelector("[name=mode][value=one]").checked = true;
   $("split").hidden = mode() != "split";
   const kind = $("split-kind").value;
   $("split-2").hidden = $("split-type").hidden = kind != "pair"; $("split-region").hidden = kind != "region";
-  $("go").disabled = $("whole").disabled = !ens.A.loaded;
+  $("go").disabled = $("whole").disabled = !A();
 }
 function question() {
-  const q = { slots: mode() == "two" ? ["A", "B"] : ["A"], residues: $("residues").value.trim(), change: +$("change").value || 10, min: Math.min(100, Math.max(0, +$("min").value || 0)), top: Math.max(1, Math.round(+$("top").value) || 15) };
+  const q = { slots: mode() == "two" ? [project.A, project.B] : [project.A], residues: $("residues").value.trim(), change: +$("change").value || 10, min: Math.min(100, Math.max(0, +$("min").value || 0)), top: Math.max(1, Math.round(+$("top").value) || 15) };
   if (mode() == "split") {
     const a = $("split-1").value.trim(), b = $("split-2").value.trim(), kind = $("split-kind").value;
     if (!a || kind == "pair" && !b) return null;
@@ -322,27 +733,35 @@ function question() {
   }
   return q;
 }
-const state = () => ({ mode: mode(), residues: $("residues").value, kind: $("split-kind").value, a: $("split-1").value, b: $("split-2").value, type: $("split-type").value, region: $("split-region").value });
+const questionState = () => ({ mode: mode(), residues: $("residues").value, kind: $("split-kind").value, a: $("split-1").value, b: $("split-2").value, type: $("split-type").value, region: $("split-region").value });
+const state = () => ({ project: project.id, A: project.A, B: project.B, ...questionState() });
 function restore(s) {
   const radio = document.querySelector(`[name=mode][value=${s.mode}]`);
   if (!radio.disabled) radio.checked = true;
+  if (mode() == "two" && !B()) document.querySelector("[name=mode][value=one]").checked = true;
   $("residues").value = s.residues; $("split-kind").value = s.kind; $("split-1").value = s.a; $("split-2").value = s.b; $("split-type").value = s.type; $("split-region").value = s.region;
   modes();
 }
 let turn = 0, shown = null, colours = null;
 async function ask(remember = true) {
-  modes();
+  if (mode() == "two" && !B()) { project.B = project.list.find(e => e != A() && !missingFiles(e))?.id ?? null; }
+  modes(); list();
   $("error").hidden = true;
-  if (!ens.A.loaded) return;
+  if (!A()) return;
   const q = question(), mine = ++turn;
   if (!q) { $("error").hidden = false; $("error").textContent = "Write the residue or residues that separate the models."; return }
   if (remember) history.pushState(state(), ""); else history.replaceState(state(), "");
+  await start;
+  if (!started || mine != turn) return;
   await busy("Computing…", async () => {
+    for (const id of q.slots) if (!byId(id).loaded) { $("status").textContent = `Reading ${byId(id).name}…`; await ensure(byId(id)); if (mine != turn) return }
+    $("status").textContent = "Computing…";
     sequence(q);
     const a = await call("ask", q);
     if (mine != turn) return;
     shown = { q, a }; answer(a); saves(shown);
-    if (a.kind != "overview") {
+    const image = a.kind != "overview" && $("show-figure").checked;
+    if (image) {
       const f = await call("figure", { q });
       if (mine != turn) return;
       $("figure").hidden = false;
@@ -351,22 +770,25 @@ async function ask(remember = true) {
     const s = await call("strip", q);
     if (mine == turn) { colours = s; sequence(q) }
   });
-  if (mine == turn && !$("error").hidden) $("answer").hidden = true;
+  if (mine != turn) return;
+  if (!$("error").hidden) $("answer").hidden = true; else ahead();
 }
-addEventListener("popstate", e => { if (e.state) { restore(e.state); ask(false) } });
+addEventListener("popstate", e => { const s = e.state; if (!s || s.project != project.id || !byId(s.A)) return; project.A = s.A; project.B = byId(s.B) ? s.B : null; colours = null; restore(s); ask(false) });
 $("ask").onsubmit = e => { e.preventDefault(); ask() };
 $("whole").onclick = () => { $("residues").value = ""; ask() };
 document.querySelectorAll("[name=mode]").forEach(r => r.onchange = () => { modes(); if (mode() != "split" || question()) ask() });
 $("split-kind").onchange = modes;
-for (const id of ["change", "min", "top"]) $(id).onchange = () => ask(false);
+for (const id of ["change", "min", "top", "show-tables", "show-figure"]) $(id).onchange = () => { changed(); ask(false) };
+$("output").onchange = () => changed();
 for (const id of ["split-1", "split-2"]) $(id).onkeydown = e => { if (e.key == "Enter") ask() };
-for (const id of ["start", "offset"]) $(id).onchange = async () => {
+for (const id of ["start", "offset"]) $(id).onchange = () => {
   if ($(id).value) $(id == "start" ? "offset" : "start").value = "";
   $("residues").value = "";
-  for (const s of ["A", "B"]) if (ens[s].loaded) await read(s);
+  for (const e of project.list) { e.loaded = null; e.bad = false }
+  changed(); colours = null; ask(false);
 };
 const go = text => { $("residues").value = text; ask(); scrollTo({ top: 0 }) };
-const short = id => ens.A.loaded.chains.length == 1 && id.startsWith(ens.A.loaded.chains[0] + ":") ? id.slice(id.indexOf(":") + 1) : id;
+const short = id => A().loaded.chains.length == 1 && id.startsWith(A().loaded.chains[0] + ":") ? id.slice(id.indexOf(":") + 1) : id;
 
 // ------------------------------------------------ the sequence
 const ONE = { ALA: "A", ARG: "R", ASN: "N", ASP: "D", CYS: "C", GLU: "E", GLN: "Q", GLY: "G", HIS: "H", ILE: "I", LEU: "L", LYS: "K", MET: "M", PHE: "F", PRO: "P", SER: "S", THR: "T", TRP: "W", TYR: "Y", VAL: "V", MSE: "M" };
@@ -374,14 +796,14 @@ const mix = (hex, t) => `rgb(${[1, 3, 5].map(k => Math.round(255 + (parseInt(hex
 let anchor = null;
 function sequence(q) {
   $("strip").hidden = false;
-  const res = ens.A.loaded.residues, picked = new Set(chosen()), two = colours?.two, what = $("colour").value;
+  const res = A().loaded.residues, picked = new Set(chosen()), two = colours?.two, what = $("colour").value;
   const value = id => { const v = colours?.values[id]; return v == null ? null : two ? v.size : v[what] };
   const top = two ? 100 : Math.max(...res.map(r => value(r.id) ?? 0), what == "rsa" ? 100 : 1e-9), hue = two ? "#D55E00" : "#0072B2";
   $("colour-row").hidden = !!two;
   $("scale").replaceChildren(...(colours ? [two ? "Colour: largest change, 0" : "0", el("span", { className: "scale", style: `background:linear-gradient(to right,#fff,${hue})` }), two ? "100 points" : top.toFixed(what == "rsa" ? 0 : 1) + (what == "rsa" ? "%" : "")] : []));
-  $("sequence").replaceChildren(...ens.A.loaded.chains.map(c => {
+  $("sequence").replaceChildren(...A().loaded.chains.map(c => {
     const row = el("div", { className: "chain" }), mine = res.filter(r => r.chain == c);
-    if (ens.A.loaded.chains.length > 1) row.append(el("b", {}, c));
+    if (A().loaded.chains.length > 1) row.append(el("b", {}, c));
     for (let k = 0; k < mine.length; k += 10) row.append(el("div", { className: "ten" }, el("i", {}, mine[k].number), el("span", {}, ...mine.slice(k, k + 10).map(r => {
       const v = value(r.id), t = v == null ? 0 : Math.min(1, v / top), name = r.name[0] + r.name.slice(1).toLowerCase() + " " + r.number;
       const more = colours?.values[r.id] && v != null ? two ? `: ${colours.values[r.id].size.toFixed(1)} points, ${colours.values[r.id].what}` : `: ${v.toFixed(what == "rsa" ? 1 : 2)}${what == "rsa" ? "% relative ASA" : ""}` : "";
@@ -391,7 +813,7 @@ function sequence(q) {
   }));
 }
 function chosen() {  // the residues now in the field
-  const out = [], res = ens.A.loaded.residues;
+  const out = [], res = A().loaded.residues;
   for (const t of $("residues").value.split(/[\s,]+/).filter(Boolean)) {
     const m = t.match(/^(?:([^:]+):)?(?:[A-Za-z]{1,3})?(-?\d+[A-Za-z]?)(?:-(-?\d+))?$/);
     if (!m) continue;
@@ -401,7 +823,7 @@ function chosen() {  // the residues now in the field
   return out;
 }
 function click(id, e) {
-  const res = ens.A.loaded.residues, now = chosen();
+  const res = A().loaded.residues, now = chosen();
   if (e.shiftKey && anchor && anchor.split(":")[0] == id.split(":")[0] && anchor != id) {
     const [a, b] = [anchor, id].sort((x, y) => res.findIndex(r => r.id == x) - res.findIndex(r => r.id == y));
     return go(`${short(a)}-${b.split(":")[1]}`);
@@ -411,7 +833,7 @@ function click(id, e) {
   const list = now.includes(id) ? now.filter(x => x != id) : [...now, id];
   go(list.length > 2 ? list.map(short).join(",") : list.map(short).join(" "));
 }
-$("colour").onchange = () => sequence();
+$("colour").onchange = () => { changed(); sequence() };
 
 // ------------------------------------------------ the answer
 const num = (v, p = 1, sign) => v == null ? "–" : (sign && v > 0 ? "+" : "") + v.toFixed(p);
@@ -428,7 +850,8 @@ function answer(a) {
     a.about && a.about.map(r => `${r.name}: chain ${r.chain}${r.plddt.some(Boolean) ? ", mean pLDDT " + [...new Set(r.plddt.filter(Boolean))].join(" and ") : ""}`).join("; "),
     a.two && !a.split ? a.shared ? `${a.shared} models are in both, so only the differences are given` : a.interval ? "No model in common: 95% intervals from whole seeds resampled 1000 times" : "" : null].filter(Boolean).map(t => el("div", {}, t)));
   $("notes").replaceChildren(...a.notes.map(t => el("div", { className: "note" }, t)));
-  const T = $("tables"); T.replaceChildren();
+  for (const g of a.two && !a.split ? [A(), B()] : [A()]) $("notes").append(...g.loaded.notes.map(t => el("div", { className: "note" }, t)));
+  const T = $("tables"); T.replaceChildren(); T.hidden = $("legend").hidden = !$("show-tables").checked && a.kind != "overview";
   if (a.kind == "residue" || a.kind == "pair") T.append(pageTable(a));
   if (a.kind == "list") T.append(listTable(a));
   if (a.kind == "changes" && a.rows.length) T.append(el("h3", {}, `The ${a.rows.length} residues that change most from ${a.groups[0].label} to ${a.groups[1].label}`),
@@ -436,7 +859,7 @@ function answer(a) {
       a.rows.map(r => el("tr", {}, el("td", { className: "l" }, link(r.name, short(r.id))), cell(r.what, 1), cell(num(r.change, 1, r.signed)), cell(num(r.moved)), cell(num(r.rsa, 1, 1)), cell(num(r.entropy, 2, 1)), cell(r.touched)))));
   if (a.bonds?.length) T.append(el("h3", {}, a.two ? `The ${a.bonds.length} interactions that change most, % of models` : `The ${a.bonds.length} interactions that vary most (nearest to 50% of the models)`), bondTable(a));
   if (a.kind == "overview") T.append(el("h3", {}, "Results that were read"), table(heads(["results", 1], ["folder", 1], ["models"], ["settings", 1]),
-    ens.A.loaded.settings.map(s => el("tr", {}, cell(s.name, 1), cell(s.folder, 1), cell(s.models), el("td", { className: "l", style: "white-space:normal" }, s.settings)))));
+    A().loaded.settings.map(s => el("tr", {}, cell(s.name, 1), cell(s.folder, 1), cell(s.models), el("td", { className: "l", style: "white-space:normal" }, s.settings)))));
   $("legend").textContent = a.two && a.kind != "list" ? `Highlighted: a change of ${a.limits.change} points or more (${a.limits.angle}° for a mean angle, ${a.limits.entropy} for an entropy)${a.interval ? ", with an interval that excludes 0" : ""}.`
     : a.kind == "list" ? a.two ? `Highlighted: a change of ${a.limits.change} points or more.` : "Region: the most frequent one, and the percentage of models in it. Interactions: mean number per model." : "";
   $("said").replaceChildren(...a.said.map(t => el("div", {}, t)));
@@ -470,30 +893,51 @@ function listTable(a) {
 }
 
 // ------------------------------------------------ the files
-function save({ name, data }) {
-  const bytes = Uint8Array.from(atob(data), c => c.charCodeAt(0)), a = el("a", { href: URL.createObjectURL(new Blob([bytes])), download: name });
+function download(name, bytes) {
+  const a = el("a", { href: URL.createObjectURL(new Blob([bytes])), download: name });
   a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
 }
+async function save(files, allowed) {  // in the folder of the project when the browser can, else as downloads
+  const bytes = f => Uint8Array.from(atob(f.data), c => c.charCodeAt(0)), where = $("output").value.split(/[\\/]+/).filter(t => t && t != "." && t != "..");
+  if (!allowed) { for (const f of files) download(f.name, bytes(f)); return say(`${files.map(f => f.name).join(" and ")}: in the download folder of the browser.`) }
+  let dir = project.roots[0].handle;
+  for (const t of where) dir = await dir.getDirectoryHandle(t, { create: true });
+  const there = async n => { try { await dir.getFileHandle(n); return true } catch (e) { if (e.name == "NotFoundError") return false; throw e } };
+  const names = [];
+  for (const f of files) {
+    const [, stem, end] = f.name.match(/^(.*?)(\.[^.]*)$/);
+    let name = f.name;
+    for (let k = 2; await there(name); k++) name = `${stem}_${k}${end}`;
+    await write(dir, name, bytes(f)); names.push(name);
+  }
+  say(`Saved in ${[project.roots[0].name, ...where].join("/")}: ${names.join(" and ")}`);
+}
+const say = text => $("said").prepend(el("div", { className: "saved" }, text));
 let figureTitle = "";
 function saves({ q, a }) {
-  const box = $("saves"), button = (text, work, more = {}) => el("button", { type: "button", onclick: () => { $("error").hidden = true; busy("Preparing the file…", work) }, ...more }, text);
-  box.replaceChildren(button("Save table (CSV)", async () => (await call("table_csv", { q })).forEach(save)));
+  const box = $("saves"), button = (text, work, more = {}) => el("button", { type: "button", onclick: async () => { $("error").hidden = true; try { const allowed = await writable(); await busy("Preparing the file…", () => work(allowed)) } catch (e) { fail(e) } }, ...more }, text);
+  box.replaceChildren(button("Save table (CSV)", async ok => save(await call("table_csv", { q }), ok)));
   if (a.kind != "overview") {
     const title = el("input", { type: "text", placeholder: "Title on the figure (optional)", "aria-label": "Title on the figure", value: figureTitle, style: "width:230px" });
-    title.onchange = () => figureTitle = title.value;
-    box.append(title, ...["png", "svg", "pdf"].map(f => button(`Figure ${f.toUpperCase()}`, async () => save(await call("figure", { q: { ...q, title: title.value.trim() }, format: f })))));
-    const folders = q.slots.map(s => ens[s].folder).filter(Boolean);
-    box.append(button("PyMOL script", async () => { const r = await call("pymol", { q, models: folders }); save(r.file); $("said").replaceChildren(...r.models.map(t => el("div", {}, t))) },
-      folders.length ? { title: "One typical model of each group, with the interactions; open the file in PyMOL" } : { disabled: true, title: "First choose the models, under Ensemble A" }));
+    title.onchange = () => { figureTitle = title.value; changed() };
+    box.append(title, ...["png", "svg", "pdf"].map(f => button(`Figure ${f.toUpperCase()}`, async ok => save([await call("figure", { q: { ...q, title: title.value.trim() }, format: f })], ok))));
+    const with_ = q.slots.map(byId).filter(e => e.models);
+    box.append(button("PyMOL script", async ok => {
+      const folders = []; for (const e of with_) folders.push(await mount(e));
+      const r = await call("pymol", { q, models: folders });
+      $("said").replaceChildren(...r.models.map(t => el("div", {}, t))); await save([r.file], ok);
+    }, with_.length ? { title: "One typical model of each group, with the interactions; open the file in PyMOL" } : { disabled: true, title: "No models were found for this ensemble. Choose them with ✎ in the list" }));
   }
-  if (a.split) box.append(button("Lists of models", async () => (await call("models_txt", { q })).forEach(save)));
-  const quote = t => /[^\w.,:+-]/.test(t) ? `"${t}"` : t, o = [];
+  if (a.split) box.append(button("Lists of models", async ok => save(await call("models_txt", { q }), ok)));
+  const quote = t => /[^\w.,:+-]/.test(t) ? `"${t.replace(/(["\\$`])/g, "\\$1")}"` : t, o = [];
   if (q.split) o.push("--split", ...q.split);
   if (q.change != 10) o.push("--change", q.change); if (q.min != 1) o.push("--min", q.min); if (q.top != 15) o.push("--top", q.top);
   if ($("start").value.trim()) o.push("--start", $("start").value.trim()); else if (+$("offset").value) o.push("--offset", $("offset").value);
-  $("command").textContent = ["python af3_ensemble_query.py", q.residues, ...q.slots.map(s => quote(ens[s].ui.name.value)), ...o].filter(x => x !== "").join(" ");
+  const folderOf = e => { const at = rootOf(e), v = Object.values(e.results).map(x => at.id ? join(at.name, x) : x || "."), up = new Set(v.map(parent)); return up.size == 1 && v.length > 1 ? [...up][0] || "." : v.join(",") };
+  const called = q.slots.map(byId), names = called.length == 2 && called.some(e => e.name != base(folderOf(e))) ? ["--names", ...called.map(e => quote(e.name))] : [];
+  $("command").textContent = ["python af3_ensemble_query.py", q.residues, ...q.slots.map(s => quote(folderOf(byId(s)))), ...names, ...o].filter(x => x !== "").join(" ");
 }
-modes();
+header();
 </script>
 </body>
 </html>
