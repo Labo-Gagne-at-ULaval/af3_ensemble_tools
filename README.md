@@ -1,4 +1,4 @@
-# af3_ensemble_dedup
+# af3_ensemble_tools
 
 Tools to describe, reduce and compare ensembles of AlphaFold 3 models of a protein.
 
@@ -29,8 +29,8 @@ They run from the terminal, and write tables (`.csv`) and plots.
 ## Quick start
 
 ```
-git clone https://github.com/Labo-Gagne-at-ULaval/af3_ensemble_dedup.git
-cd af3_ensemble_dedup
+git clone https://github.com/Labo-Gagne-at-ULaval/af3_ensemble_tools.git
+cd af3_ensemble_tools
 pip install -r requirements.txt
 ```
 
@@ -93,7 +93,7 @@ If your protein does not start at residue 1, add for example `--start 30` to the
 
 There is no paper yet. Please cite this repository:
 
-> Gagné, S. *af3_ensemble_dedup*. Université Laval. https://github.com/Labo-Gagne-at-ULaval/af3_ensemble_dedup
+> Gagné, S. *af3_ensemble_tools*. Université Laval. https://github.com/Labo-Gagne-at-ULaval/af3_ensemble_tools
 
 ## Licence
 

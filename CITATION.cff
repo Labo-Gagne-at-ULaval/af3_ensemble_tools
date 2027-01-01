@@ -1,11 +1,11 @@
 cff-version: 1.2.0
 message: "If you use these programs, please cite this repository."
 type: software
-title: "af3_ensemble_dedup"
+title: "af3_ensemble_tools"
 abstract: "Tools to describe, reduce and compare ensembles of AlphaFold 3 models of a protein."
 authors:
   - family-names: "Gagné"
     given-names: "Stéphane"
     affiliation: "Université Laval"
-repository-code: "https://github.com/Labo-Gagne-at-ULaval/af3_ensemble_dedup"
+repository-code: "https://github.com/Labo-Gagne-at-ULaval/af3_ensemble_tools"
 license: MIT
