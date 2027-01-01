@@ -10,7 +10,7 @@ Runs all the analysis programs on an ensemble, one after the other, with one com
 ./af3_ensemble_all.sh models --nohbonds                   # without ChimeraX
 ```
 
-It is a bash script, for Linux and macOS. On Windows, run it in WSL. From another folder, give its path: `~/af3_ensemble_dedup/af3_ensemble_all.sh models`.
+It is a bash script, for Linux and macOS. On Windows, run it in WSL. From another folder, give its path: `~/af3_ensemble_tools/af3_ensemble_all.sh models`.
 
 ## What it does
 

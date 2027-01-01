@@ -46,4 +46,4 @@
 
 ## Reporting a problem
 
-Open an issue on the [GitHub page](https://github.com/Labo-Gagne-at-ULaval/af3_ensemble_dedup/issues) with the command, the full message, and the `run.log` if there is one.
+Open an issue on the [GitHub page](https://github.com/Labo-Gagne-at-ULaval/af3_ensemble_tools/issues) with the command, the full message, and the `run.log` if there is one.

@@ -5,8 +5,8 @@ You need a terminal, Python 3.9 or later, and, for hydrogen bonds only, UCSF Chi
 ## The programs
 
 ```
-git clone https://github.com/Labo-Gagne-at-ULaval/af3_ensemble_dedup.git
-cd af3_ensemble_dedup
+git clone https://github.com/Labo-Gagne-at-ULaval/af3_ensemble_tools.git
+cd af3_ensemble_tools
 pip install -r requirements.txt
 ```
 
@@ -27,7 +27,7 @@ pip install -r requirements.txt
 The programs use each other, so **keep all the `.py` files in the same folder**. You can call them from anywhere by giving that folder:
 
 ```
-python ~/af3_ensemble_dedup/af3_ensemble_asa.py models/
+python ~/af3_ensemble_tools/af3_ensemble_asa.py models/
 ```
 
 To update them later, run `git pull` in that folder.
