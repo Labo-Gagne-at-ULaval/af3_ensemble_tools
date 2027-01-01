@@ -102,7 +102,8 @@ def cores():
     return len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else os.cpu_count() or 1
 
 
-def arguments(argv):
+def arguments(argv, parse=None):
+    """parse: how the configuration file is read, when it is"""
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter, allow_abbrev=False)
     p.add_argument("input", help="folder that holds the AlphaFold 3 .cif models")
     p.add_argument("out", nargs="?", help="output folder (default: the name of the input folder followed by _H)")
@@ -110,7 +111,7 @@ def arguments(argv):
     p.add_argument("--jobs", type=int, default=min(8, cores()), metavar="N", help="how many ChimeraX run at the same time, each on its share of the models "
                    "(default: one per core, 8 at most); use fewer if the memory is short")
     p.add_argument("--chimerax", metavar="PATH", help="the ChimeraX program, when it is not found by itself")
-    args = p.parse_args(argv)
+    args = parse(p, argv, "chimerax_addh_hbonds") if parse else p.parse_args(argv)
     if args.every < 1:
         p.error("EVERY must be 1 or more")
     if args.jobs < 1:
@@ -148,7 +149,8 @@ def follow(running, todo, out):
 
 
 def main(argv):
-    args = arguments(argv)
+    from af3_ensemble_config import parse  # not at the top: ChimeraX also runs this file, and does not see the others
+    args = arguments(argv, parse)
     files = models(args.input, args.every)
     if not files:
         sys.exit(f"No .cif models in {args.input}")

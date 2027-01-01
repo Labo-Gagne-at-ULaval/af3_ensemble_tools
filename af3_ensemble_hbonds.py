@@ -53,6 +53,7 @@ Examples
   af3_ensemble_hbonds.py models_H/ --start 25 --exclude A:190-206 --distance A:156:SG A:55:ND1 -o hb_full
 """
 import argparse, collections, csv, glob, json, os, re, sys, time
+from af3_ensemble_config import parse
 from af3_ensemble_dedup import ACCEPTORS, DONORS, Ensemble, Log, MAX_THREADS, _cif_columns, _pdb_columns, pmap
 from af3_ensemble_plots import add_options, check_options, draw, plot_files
 import numpy as np
@@ -661,7 +662,7 @@ def run(argv, log):
     p.add_argument("--check", metavar="FOLDER", help="also compare the bonds with the lists that chimerax_addh_hbonds.py saved in this folder")
     add_options(p)
     p.add_argument("--threads", type=int, default=min(MAX_THREADS, os.cpu_count() or 1), help=f"processes (default: all cores, {MAX_THREADS} at most)")
-    args = p.parse_args(argv)
+    args = parse(p, argv, "hbonds")
     if bool(args.input) == bool(args.compare):
         p.error("give either models to analyse, or --compare and two output folders")
     if args.names and not args.compare:

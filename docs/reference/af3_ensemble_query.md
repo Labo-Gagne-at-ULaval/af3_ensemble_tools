@@ -48,6 +48,7 @@ python af3_ensemble_query.py results_full --split 76 96 --models    # which mode
 | `--models` | with `--split`: list the models of each group, and write them in two text files that `--only` of the other programs can read |
 | `--csv` | also write what is shown as `.csv` |
 | `--png`, `--svg`, `--pdf` | also draw it, on one page; several can be given |
+| `--nopng`, `--nosvg`, `--nopdf` | do not write this format, when the [configuration file](../configuration.md) asks for it |
 | `--title TEXT` | title on top of the page, in quotes |
 | `--pymol MODELS` | write a [PyMOL](https://pymol.org) script; MODELS is the folder of the models. When the two ensembles are in two folders, give both with a comma and no space |
 | `--chimerax MODELS` | the same for ChimeraX |
@@ -58,6 +59,7 @@ python af3_ensemble_query.py results_full --split 76 96 --models    # which mode
 | `--start N`, `--offset N` | renumber the residues. **Not needed when the results were already renumbered** by the programs that made them |
 | `-o FOLDER` | output folder of all files (default `query_out`) |
 | `--overwrite` | replace the files of an earlier run that asked the same |
+| `--config FILE`, `--noconfig` | use another [configuration file](../configuration.md) than `af3_ensemble.toml`, or none |
 
 ## Printed results
 

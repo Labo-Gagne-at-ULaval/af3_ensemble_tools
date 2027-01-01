@@ -20,6 +20,8 @@
 
 **ChimeraX is not found.** Give its path with `--chimerax`, or see [Installation](installation.md#chimerax-for-the-hydrogen-bonds).
 
+**`Options from af3_ensemble.toml: ...`** There is a [configuration file](configuration.md) in the folder where you started the program, and these options come from it. `--noconfig` ignores it.
+
 ## Questions
 
 **How many models do I need?** The programs were made for 5 to 1000 models. With few of them, the percentages are coarse: with 5 models, the steps are 20 points.
@@ -32,7 +34,7 @@
 
 **Why does the number of hydrogen bonds differ from that of another program?** Each program has its own limits. Compare the three definitions in `hbonds.csv`. Check also the length of the bonds to hydrogen: with N–H at 0.86 Å instead of 1.01 Å, [bonds are missed](methods.md#hydrogens).
 
-**My protein has a tag.** For the measurements, `--exclude A:194-211` leaves it out. For `--keep-interactions`, make the measurements without `--exclude`: the ends that are not measured by the RMSD are ignored anyway.
+**My protein has a tag.** For the measurements, `--exclude A:194-211` leaves it out. To do it in all the measurements, put it in the [configuration file](configuration.md). With `--keep-interactions`, the interactions of the residues left out are unknown, so they are not protected. This changes nothing when the tag is at a floppy end: the ends that are not measured by the RMSD are ignored anyway.
 
 **How do I count a charged histidine?** Give `af3_ensemble_contacts.py` models with hydrogens in which this His is protonated on both nitrogens. See [Protonated histidines](reference/af3_ensemble_contacts.md#protonated-histidines).
 

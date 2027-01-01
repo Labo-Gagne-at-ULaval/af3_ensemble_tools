@@ -37,6 +37,8 @@ models/
 
 **Residue numbers.** AlphaFold 3 numbers the residues from 1. The first residue of this construct is residue 30 of the protein, so `--start 30` is given to every program that reads the models. All results then have the real numbers. Leave the option out if your numbers are right, and otherwise use the same value everywhere.
 
+**Options that come back.** `--start 30` and `--png` are in most commands below. A [configuration file](configuration.md) in the folder where you work can hold them instead. The commands are written in full here.
+
 The commands below are written as if the programs were in the current folder.
 
 ## 1. Add the hydrogens

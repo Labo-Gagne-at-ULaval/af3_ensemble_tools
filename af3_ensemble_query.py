@@ -49,6 +49,7 @@ Examples
   af3_ensemble_query.py 76 results_full --offset 29
 """
 import argparse, collections, csv, json, os, re, shutil, sys, textwrap
+from af3_ensemble_config import parse
 from af3_ensemble_dedup import (BLACK, BLUE, Ensemble, GREEN, ORANGE, SCREEN, STYLE, VERMILLION, _cif_columns, _pdb_columns, _protein_atoms,
                                 page_title)
 from af3_ensemble_hbonds import EQUIVALENT, plain, read_csv, resample, write_csv
@@ -1231,7 +1232,7 @@ def run(argv):
     p.add_argument("-o", "--out", default="query_out", help="output folder of all files (default query_out)")
     p.add_argument("--overwrite", action="store_true", help="replace the files of an earlier run that asked the same")
     add_options(p)
-    args = p.parse_args(argv)
+    args = parse(p, argv, "query")
     if not args.what and not args.split:
         p.print_usage()
         sys.exit("Give a residue and a folder of results, e.g. af3_ensemble_query.py 47 results_full; --help explains the rest.")
@@ -1280,13 +1281,23 @@ def run(argv):
     stem = os.path.join(args.out, name)
     overview = not wanted and not view.two
     scripts = [stem + e for e, v in ((".pml", args.pymol), (".cxc", args.chimerax)) if v]
+    only_models = args.models and not wanted
+    if overview or only_models:  # the plots and tables that the configuration file asks for are for the questions that have some
+        args.formats = [f for f in args.formats if f not in args.from_config]
+        args.csv = args.csv and not (only_models and "csv" in args.from_config)
     if overview and (args.formats or scripts):
         p.error("there is nothing to draw for a whole folder; give a residue, a second folder or --split")
-    only_models = args.models and not wanted
     if only_models and (args.csv or args.formats or scripts):
         p.error("--models alone only lists the models; use --csv, --pymol, --chimerax and the plots without it, or give a residue")
     lists = [os.path.join(args.out, f"{'_vs_'.join(short)}_{split_name}_{w}.txt") for w in ("with", "without")] if args.models else []
     tables = [] if not args.csv else [stem + ".csv"] if wanted or overview else [stem + "_residues.csv", stem + "_interactions.csv"]
+    if not args.overwrite:  # what the configuration file asks for does not stop a question that was asked before
+        old = [f"{stem}.{f}" for f in args.formats if f in args.from_config and os.path.exists(f"{stem}.{f}")]
+        args.formats = [f for f in args.formats if f"{stem}.{f}" not in old]
+        if "csv" in args.from_config and any(map(os.path.exists, tables)):
+            old, tables, args.csv = old + tables, [], False
+        if old:
+            notes.append(f"already written by an earlier run, and left as they were: {', '.join(old)}; --overwrite replaces them")
     files = lists + tables + scripts + [f"{stem}.{f}" for f in args.formats]
     there = [f for f in files if os.path.exists(f)]
     if there and not args.overwrite:

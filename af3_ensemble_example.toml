@@ -1,0 +1,79 @@
+# Configuration file of the af3_ensemble programs.
+#
+# Copy it into the folder where you start the programs, under the name af3_ensemble.toml:
+# it then changes their default options there. What you type on the command line wins over it.
+#
+# A line that begins with # is not used. Remove the # of the options that you want to change.
+# The values given here are the defaults, except those marked "example".
+# Text goes between straight quotes; yes or no is written true or false.
+
+[shared]                        # for all the programs that have the option
+#start = 30                     # example: number of the first residue. Several chains: "A:30,B:3"
+#offset = 29                    # example: instead of start
+#exclude = "A:194-211"          # example: residues left out, in the numbering given by start (hbonds, contacts, asa, phipsi)
+#title = "tLRAT"                # example: title on top of the plots
+#png = true                     # example: always write the plots in this format; --nopng turns it off for one run
+#svg = false
+#pdf = false
+#threads = 8                    # example: number of processes
+
+[hbonds]
+#definition = "relaxed"         # relaxed, strict or baker-hubbard
+#dist-tol = 0.4                 # A, added to the distance limits by the relaxed definition
+#angle-tol = 20                 # degrees, by which it widens the angle limits
+#separate = false               # true: do not take chemically equivalent atoms together
+#out = "hbonds_out"
+
+[contacts]
+#salt-cutoff = 4.0              # A
+#his = false                    # true: count every His as charged
+#hydrophobic-cutoff = 5.0       # A
+#separation = 2                 # residues of a hydrophobic interaction are at least this far apart in the sequence
+#hbonds = "results_full/hbonds" # example: also say which salt bridges are hydrogen bonds
+#out = "contacts_out"
+
+[asa]
+#exposed = 25                   # %, relative ASA above which a residue is exposed
+#probe = 1.4                    # A
+#slices = 20
+#out = "asa_out"
+
+[phipsi]
+#entropy-bin = 15               # degrees
+#out = "phipsi_out"
+
+[dedup]
+#eps = 0.3                      # A, models closer than this are redundant
+#core = "A:38-54+58-76+103-178" # example: residues used to superpose the models
+#measure-rmsd = "A:38-178"      # example: residues whose RMSD is compared
+#atoms = "backbone"             # ca, backbone, bb_extended or heavy
+#core-cutoff = 0.5              # A
+#flex-loops = "none"            # or, for example, "A:86-103"
+#eps-flex-loop = 1.0            # A, used only with flex-loops
+#window = 0
+#eps-window = 1.0               # A
+#method = "cover"               # cover, farthest or minimax
+#prefer-rank = "ranking_score"  # ranking_score, ptm, iptm, plddt or none
+#time-limit = 10                # s
+#seed = 0
+#phipsi = 90                    # example: add back lost backbone states
+#contacts = false               # true: add back lost side-chain contacts and hydrogen bonds
+#contact-min-count = 1
+#keep-interactions = "results_full" # example: add back models so that no measured interaction is lost
+#interaction-min-count = 1      # used only with keep-interactions
+#exposed-contacts = false       # used only with keep-interactions
+#main-group-gap = 1.5           # A
+#vendi-width = 30               # degrees
+#map-regions = ["A:53-59", "A:77-102"] # example: also draw a map with one region per axis
+#out = "dedup_out"
+
+[query]                         # start and offset of [shared] are not used here: the results are already renumbered
+#change = 10                    # points, from which a change is large
+#min = 1                        # %, interactions in fewer models than this are not shown
+#top = 15                       # number of lines when no residue is given
+#csv = false
+#out = "query_out"
+
+[chimerax_addh_hbonds]
+#jobs = 4                       # example: how many ChimeraX run at the same time
+#chimerax = "/opt/chimerax/bin/ChimeraX" # example: where ChimeraX is, when it is not found by itself

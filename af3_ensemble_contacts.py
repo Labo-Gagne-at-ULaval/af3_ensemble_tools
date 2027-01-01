@@ -47,6 +47,7 @@ Examples
   af3_ensemble_contacts.py models/ --hbonds hb_full --salt-cutoff 3.5 -o ct_full
 """
 import argparse, collections, os, sys, time
+from af3_ensemble_config import parse
 from af3_ensemble_dedup import BACKBONE, Ensemble, Log, MAX_THREADS, pmap
 from af3_ensemble_hbonds import Comparison, find_models, hydrogens, load_result, percent, plain, prepare, presence, save_report, seed_of, spread, write_csv
 from af3_ensemble_plots import add_options, check_options, draw, plot_files
@@ -248,7 +249,7 @@ def run(argv, log):
     number.add_argument("--offset", type=int, default=0, help="instead of --start: added to the residue numbers of all chains (default 0)")
     add_options(p)
     p.add_argument("--threads", type=int, default=min(MAX_THREADS, os.cpu_count() or 1), help=f"processes (default: all cores, {MAX_THREADS} at most)")
-    args = p.parse_args(argv)
+    args = parse(p, argv, "contacts")
     if bool(args.input) == bool(args.compare):
         p.error("give either models to analyse, or --compare and two output folders")
     if args.names and not args.compare:

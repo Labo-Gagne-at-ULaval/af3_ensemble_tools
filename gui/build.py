@@ -9,7 +9,7 @@ import json, os, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TOP = os.path.dirname(HERE)
-SCRIPTS = ["af3_ensemble_dedup.py", "af3_ensemble_plots.py", "af3_ensemble_hbonds.py", "af3_ensemble_phipsi.py", "af3_ensemble_query.py"]
+SCRIPTS = ["af3_ensemble_config.py", "af3_ensemble_dedup.py", "af3_ensemble_plots.py", "af3_ensemble_hbonds.py", "af3_ensemble_phipsi.py", "af3_ensemble_query.py"]
 
 
 def read(*path):

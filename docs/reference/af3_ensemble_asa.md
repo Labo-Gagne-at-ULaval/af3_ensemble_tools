@@ -30,8 +30,10 @@ A folder, a glob or a list of single-model `.cif` or `.pdb` files, or one multi-
 | `--start N` | number given to residue 1 of the files, for the ranges that you type and for all output. `25` renumbers chain A only, `A:25,B:3` the chains named |
 | `--offset N` | instead of `--start`: added to the residue numbers of all chains. `--start 25` does the same as `--offset 24` |
 | `--png`, `--svg`, `--pdf` | write the plots in this format; several can be given. Without them there are no plots |
+| `--nopng`, `--nosvg`, `--nopdf` | do not write this format, when the [configuration file](../configuration.md) asks for it |
 | `--title TEXT` | title on top of every plot, in quotes |
 | `--threads N` | number of processes (default: all cores, 8 at most; Linux only) |
+| `--config FILE`, `--noconfig` | use another [configuration file](../configuration.md) than `af3_ensemble.toml`, or none |
 
 ## Printed summary
 
