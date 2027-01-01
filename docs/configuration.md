@@ -47,6 +47,7 @@ A misspelt option or section stops the program with a message, rather than being
 | `[sort]` | `af3_ensemble_sort.py` |
 | `[hbonds]`, `[contacts]`, `[asa]`, `[phipsi]`, `[plddt]`, `[dedup]`, `[query]` | `af3_ensemble_hbonds.py`, and so on |
 | `[chimerax_addh_hbonds]` | `chimerax_addh_hbonds.py` |
+| `[all]` | `af3_ensemble_all.sh` |
 
 An option of `[shared]` can also be in the section of a program, which then wins for that program.
 
@@ -66,7 +67,7 @@ What a single run does is given on the command line only: the models, `--compare
 
 Each plot format is an option of its own. With `png = true` in the file, `--svg` writes both formats, and `--svg --nopng` only SVG.
 
-`af3_ensemble_all.sh` has no section: the programs that it starts each read their own. There, `out` gives the name of a folder inside `results_full/`: see [Names of the folders](reference/af3_ensemble_all.md#names-of-the-folders).
+`[all]` holds only the folders of `af3_ensemble_all.sh`: `results`, `results-reduced`, `comparison` and `out`. The programs that it starts each read their own section. There, `out` gives the name of a folder inside `results_full/`: see [Names of the folders](reference/af3_ensemble_all.md#names-of-the-folders).
 
 ## What is not used
 
