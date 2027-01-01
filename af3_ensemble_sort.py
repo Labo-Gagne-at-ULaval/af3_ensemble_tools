@@ -11,12 +11,10 @@ pLDDT go in one folder, the others in another. The files of AlphaFold 3 are copi
   4. Each model is copied with its two .json files, under a new name. --naming chooses what it holds:
          scores  (default) rank, seed, sample and scores    tLRAT_0001_s021-03_rs88_ptm79_iptmNA_plddt84.cif
          seed    rank, seed and sample                      tLRAT_0001_s021-03.cif
-         rank    rank only                                  tLRAT_0001.cif
      The rank is that by ranking_score among all the models, selected or not. The scores are multiplied by 100, except pLDDT.
      models.csv gives the seed, sample and scores of each model, whatever its name.
-     With rank, the other programs cannot tell which models come from the same seed: they then take each model as independent, so
-     the 95% intervals of their comparisons can be too narrow. They also recognise a model by its name: give another --name to each
-     job that will be compared, or different models would be taken as the same.
+     The other programs recognise a model by its name: give another --name to each job that will be compared, or different models
+     could be taken as the same.
 
 Without the ions (--discard-ions)
   Ions (chains made of a single atom) are removed from the global pTM, ipTM and ranking_score, which are then used for the cutoffs,
@@ -57,8 +55,8 @@ import numpy as np
 PROGRAM = "af3_ensemble_sort"
 SELECTED, DISCARDED, ALL = FOLDERS = ["sorted-selected", "sorted-discarded", "sorted-all"]
 OUTPUTS = ["models.csv", "ranking_scores_discard_ions.csv", "report.json", "run.log"] + plot_files("af3_ensemble_sort")
-NAMINGS = ["scores", "seed", "rank"]
-OURS = re.compile(r".+_\d{3,}(_s-?\d+-\d+(_rs-?\d+_ptm\d+_iptm(\d+|NA)_plddt\d+)?)?(\.cif|_confidences\.json|_summary_confidences\.json)")  # the names given here
+NAMINGS = ["scores", "seed"]
+OURS = re.compile(r".+_\d{3,}_s-?\d+-\d+(_rs-?\d+_ptm\d+_iptm(\d+|NA)_plddt\d+)?(\.cif|_confidences\.json|_summary_confidences\.json)")  # the names given here
 SCORES = ["ranking_score", "ptm", "iptm", "plddt"]  # those that can have a cutoff
 IPTM_WEIGHT, DISORDER_WEIGHT, CLASH_WEIGHT = .8, .5, 100  # of the ranking_score, in confidences.py of AlphaFold 3
 MAD_SCALE = 1.4826  # makes the median absolute deviation equal to the SD when the values are normal
@@ -213,9 +211,10 @@ def text(value, places=4):
 
 def new_name(model, name, width, naming):
     part = lambda v, scale=100: "NA" if v is None else f"{round(scale * v):02d}"
-    parts = [f"{name}_{model['rank']:0{width}d}", f"_s{model['seed']:03d}-{model['sample']:02d}",
-             f"_rs{part(model['ranking_score'])}_ptm{part(model['ptm'])}_iptm{part(model['iptm'])}_plddt{part(model['plddt'], 1)}"]
-    return "".join(parts[:{"rank": 1, "seed": 2, "scores": 3}[naming]])
+    short = f"{name}_{model['rank']:0{width}d}_s{model['seed']:03d}-{model['sample']:02d}"
+    if naming == "seed":
+        return short
+    return f"{short}_rs{part(model['ranking_score'])}_ptm{part(model['ptm'])}_iptm{part(model['iptm'])}_plddt{part(model['plddt'], 1)}"
 
 
 def copy_model(model, out, ions):
@@ -384,7 +383,7 @@ def run(argv, log):
     p.add_argument("-n", "--dry-run", action="store_true", help="write nothing, only show how the models would be sorted")
     p.add_argument("--name", help="how the new names begin (default: the name of the AlphaFold 3 job)")
     p.add_argument("--naming", choices=NAMINGS, default="scores", help="what the new names hold after --name: scores (default) for the rank, seed, sample and "
-                   "scores, seed for the rank, seed and sample, rank for the rank only, see above")
+                   "scores, seed for the rank, seed and sample only, see above")
     p.add_argument("--job", help="name of the AlphaFold 3 job (default: taken from <job>_ranking_scores.csv)")
     p.add_argument("--ranking-score", type=float, metavar="MIN", help="lowest ranking_score of a selected model (default: no cutoff)")
     p.add_argument("--ptm", type=float, metavar="MIN", help="lowest pTM, 0 to 1 (default: no cutoff)")
