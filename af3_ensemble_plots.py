@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """
-The plots of af3_ensemble_sort.py, af3_ensemble_hbonds.py, af3_ensemble_contacts.py, af3_ensemble_asa.py and af3_ensemble_phipsi.py.
+The plots of af3_ensemble_sort.py, af3_ensemble_hbonds.py, af3_ensemble_contacts.py, af3_ensemble_asa.py, af3_ensemble_phipsi.py
+and af3_ensemble_plddt.py.
 It is not run by itself: these programs call it when --png, --svg or --pdf is given.
 
 Every plot is drawn from the .csv files of the output folder, so it shows what these files hold. Colours are those of the
@@ -25,7 +26,8 @@ PLOTS = {"af3_ensemble_sort": ["scores"],
          "af3_ensemble_contacts": ["salt_bridges_arcs", "salt_bridges_distances", "salt_bridges_combinations", "hydrophobic_network", "hydrophobic_map",
                                    "hydrophobic_fingerprint", "compare_salt_bridges", "compare_hydrophobic"],
          "af3_ensemble_asa": ["asa_relative", "asa_raw", "asa_variable", "compare_asa"],
-         "af3_ensemble_phipsi": ["phipsi_entropy", "ramachandran", "ramachandran_variable", "phipsi_map", "phipsi_regions", "compare_phipsi", "compare_ramachandran"]}
+         "af3_ensemble_phipsi": ["phipsi_entropy", "ramachandran", "ramachandran_variable", "phipsi_map", "phipsi_regions", "compare_phipsi", "compare_ramachandran"],
+         "af3_ensemble_plddt": ["plddt_mean", "plddt_median"]}  # with several chains, followed by _ and the chain
 
 
 # ---------------------------------------------------------------- the options of the programs
@@ -60,7 +62,8 @@ def draw(args, program):
     done = []
     with matplotlib.rc_context(STYLE):
         page = Page(args, done)
-        {"af3_ensemble_sort": scores, "af3_ensemble_hbonds": hbonds, "af3_ensemble_contacts": contacts, "af3_ensemble_asa": asa, "af3_ensemble_phipsi": phipsi}[program](page)
+        {"af3_ensemble_sort": scores, "af3_ensemble_hbonds": hbonds, "af3_ensemble_contacts": contacts, "af3_ensemble_asa": asa, "af3_ensemble_phipsi": phipsi,
+         "af3_ensemble_plddt": plddt}[program](page)
     print(f"\nPlots ({', '.join(args.formats)}): {', '.join(done) or 'none'}")
 
 
@@ -709,6 +712,33 @@ def scores(page):
     axes[0].set_ylabel("Models")
     legend(fig, axes[0], [patch(c, f"{g} ({(folder == g).sum()})") for c, g in groups])
     page.save(fig, "scores")
+
+
+# ---------------------------------------------------------------- pLDDT
+def plddt(page):
+    """One page with the means and one with the medians, for each chain: all atoms, backbone, side chain"""
+    table = page.read("per_residue_plddt.csv")
+    for chain in page.chains:
+        shown = np.array([k for k, r in enumerate(page.res) if r[0] == chain])
+        for name, middle, spread in (("plddt_mean", "mean", "SD"), ("plddt_median", "median", "MAD_scaled")):
+            fig = page.figure(f"pLDDT of each residue{f' of chain {chain}' if len(page.chains) > 1 else ''} over {page.n} models: {middle} (line) ± {spread} (gray"
+                              + (f"; median absolute deviation × {MAD_SCALE}" if spread != "SD" else "") + "). Dotted lines: 90, 70 and 50. Values below 30 are not shown.")
+            axes = fig.subplots(3, 1, sharex=True)
+            for ax, (atoms, text) in zip(axes, [("pLDDT", "All heavy atoms"), ("backbone_pLDDT", "Backbone (N, CA, C)"), ("sidechain_pLDDT", "Side chain (Gly has none)")]):
+                v, s = (whole(page, table, f"{q}_per_residue_{atoms}")[shown] for q in (middle, spread))
+                s = np.nan_to_num(s)  # a single model has none
+                there = np.r_[False, ~np.isnan(v), False]
+                alone = there[1:-1] & ~there[:-2] & ~there[2:]  # between two Gly: no line passes there
+                ax.fill_between(shown, v - s, v + s, color=BLACK, alpha=.17, lw=0)
+                ax.vlines(shown[alone], (v - s)[alone], (v + s)[alone], color=BLACK, alpha=.17, lw=3)
+                ax.plot(shown, v, color=BLUE, lw=1.4)
+                ax.plot(shown[alone], v[alone], "o", color=BLUE, ms=2.5)
+                for y in (90, 70, 50):
+                    ax.axhline(y, color=BLACK, lw=.9, ls=":", alpha=.7, zorder=1)
+                page.sequence(ax, shown[0], shown[-1] + 1, label=ax is axes[-1])
+                ax.set_ylim(30, 100); ax.set_yticks([30, 50, 70, 90, 100])
+                ax.set_ylabel("pLDDT"); ax.set_title(text)
+            page.save(fig, name + (f"_{chain}" if len(page.chains) > 1 else ""))
 
 
 # ---------------------------------------------------------------- ASA

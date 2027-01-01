@@ -45,7 +45,7 @@ A misspelt option or section stops the program with a message, rather than being
 |---|---|
 | `[shared]` | all the programs that have the option. It takes `start` or `offset`, `exclude`, `title`, `png`, `svg`, `pdf` and `threads` |
 | `[sort]` | `af3_ensemble_sort.py` |
-| `[hbonds]`, `[contacts]`, `[asa]`, `[phipsi]`, `[dedup]`, `[query]` | `af3_ensemble_hbonds.py`, and so on |
+| `[hbonds]`, `[contacts]`, `[asa]`, `[phipsi]`, `[plddt]`, `[dedup]`, `[query]` | `af3_ensemble_hbonds.py`, and so on |
 | `[chimerax_addh_hbonds]` | `chimerax_addh_hbonds.py` |
 
 An option of `[shared]` can also be in the section of a program, which then wins for that program.

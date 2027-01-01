@@ -26,6 +26,8 @@ These were decided by the maintainer. Do not change a default without asking. De
 - Bonds to hydrogen must have their nuclear length (N–H about 1.01 Å). The programs state this requirement and **do not correct the lengths**.
 - Salt bridges: 4.0 Å. His counts only when the model has hydrogens on both of its ring nitrogens, or with `--his`.
 - Hydrophobic interactions: 5.0 Å.
+- pLDDT: `backbone` is N, CA, C; `sidechain` is all heavy atoms except N, CA, C, O (and OXT). Residues whose mean or median is below 50 are proposed for `--exclude`; in the sidechain proposal, Gly is judged by its backbone.
+- The spread given with a median is always MAD_scaled (MAD × 1.4826), never the unscaled MAD. SD is with n − 1.
 - ASA: both raw and relative. A residue is exposed above 25% relative ASA.
 - `af3_ensemble_dedup.py --contacts`, with ASA results: a side-chain contact is ignored when at least one of its residues is exposed in every model.
 - Adding models back keeps an interaction seen in even one model (minimum count 1), because a rare conformation can be the right one.
@@ -40,6 +42,7 @@ All the `.py` files stay in one folder and import each other:
 - `af3_ensemble_sort.py`: ranks, renames and selects the models of an AlphaFold 3 job, before all the others.
 - `af3_ensemble_hbonds.py`: hydrogen bonds, and the helpers shared by the measurement programs (`prepare`, `find_models`, `write_csv`, `Comparison`, `save_report`, ...).
 - `af3_ensemble_contacts.py`, `af3_ensemble_asa.py`, `af3_ensemble_phipsi.py`: the other measurements. `af3_ensemble_asa.py` is a good model for a new one.
+- `af3_ensemble_plddt.py`: pLDDT of the models and residues, and the residues proposed for `--exclude`. It has no `--exclude` and no `--compare`, and the query program does not read it.
 - `af3_ensemble_plots.py`: draws the plots from the `.csv` files that the measurement programs and the sort wrote.
 - `af3_ensemble_query.py`: looks up and compares results.
 - `af3_ensemble_config.py`: its `parse` replaces `p.parse_args`, and reads `af3_ensemble.toml`.

@@ -34,6 +34,7 @@ You need:
       contacts/
       hbonds/
       phipsi/
+      plddt/         (not used by the page)
     results_reduced/
       asa/
       ...

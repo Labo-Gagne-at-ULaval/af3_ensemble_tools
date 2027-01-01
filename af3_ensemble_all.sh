@@ -13,17 +13,18 @@ Runs all the analysis programs on an ensemble of AlphaFold 3 models, one after t
   3. af3_ensemble_contacts.py    salt bridges, hydrophobic interactions    results_full/contacts/
   4. af3_ensemble_asa.py         solvent accessible surface area           results_full/asa/
   5. af3_ensemble_phipsi.py      backbone angles                           results_full/phipsi/
+  6. af3_ensemble_plddt.py       pLDDT of the models and of the residues   results_full/plddt/
 
 and, with --reduce:
 
-  6. af3_ensemble_dedup.py       reduces the ensemble, without losing any measured interaction    reduced/
-  7. the four measurements on the reduced ensemble                         results_reduced/
-  8. the comparison of the full and reduced ensembles                      compare/
+  7. af3_ensemble_dedup.py       reduces the ensemble, without losing any measured interaction    reduced/
+  8. the five measurements on the reduced ensemble                         results_reduced/
+  9. the comparison of the full and reduced ensembles, except the pLDDT    compare/
 
 MODELS is the folder that holds the models (.cif).
 
 What to do
-  --reduce            also do steps 6 to 8
+  --reduce            also do steps 7 to 9
   --nohbonds          leave out the hydrogens and the hydrogen bonds; ChimeraX is then not needed
   --hydrogens FOLDER  the models with hydrogens are already in this folder: do not start ChimeraX
   -o, --out FOLDER    folder in which results_full/, reduced/, ... are written (default: the current one)
@@ -34,7 +35,7 @@ What to do
 Given to the programs that have them
   --start N           number of the first residue, e.g. 30, or A:30,B:3
   --offset N          instead of --start: added to all residue numbers
-  --exclude RANGES    residues left out of the measurements, e.g. A:194-211
+  --exclude RANGES    residues left out of the measurements, except the pLDDT, e.g. A:194-211
   --title TEXT        title on top of the plots
   --png --svg --pdf   write the plots in this format. Without them, only the reduction has plots
   --nopng --nosvg --nopdf  do not, when the configuration file asks for it
@@ -105,7 +106,7 @@ while [ "${base%/}" != "$base" ] && [ "$base" != / ]; do base=${base%/}; done
 case $base in .) base="" ;; /) ;; -*) base=./$base/ ;; *) base=$base/ ;; esac
 
 full=${base}results_full reduced=${base}reduced results_reduced=${base}results_reduced compare=${base}compare
-kinds=(contacts asa phipsi)
+kinds=(contacts asa phipsi plddt)
 [ -z "$hbonds" ] || kinds=(hbonds "${kinds[@]}")
 
 # ---------------------------------------------------------------- before any work
@@ -121,7 +122,8 @@ if [ -z "$resume$overwrite" ]; then
     there=()
     for k in "${kinds[@]}"; do
         folders=("$full/$k")
-        [ -z "$reduce" ] || folders+=("$results_reduced/$k" "$compare/$k")
+        [ -z "$reduce" ] || folders+=("$results_reduced/$k")
+        [ -z "$reduce" ] || [ "$k" = plddt ] || folders+=("$compare/$k")
         for f in "${folders[@]}"; do ! finished "$f" || there+=("$f"); done
     done
     [ -z "$reduce" ] || ! finished "$reduced" || there+=("$reduced")
@@ -168,17 +170,18 @@ step() {    # NAME FOLDER AGAIN PROGRAM ARGUMENTS...: the same, unless the resul
     run "$name" "$program" "$@" -o "$folder" ${replace[@]+"${replace[@]}"} ${config[@]+"${config[@]}"} ${common[@]+"${common[@]}"}
 }
 
-measure() { # NAME FOLDER AGAIN ARGUMENTS...: the four measurements. fresh_KIND tells which ones were made now
-    local name=$1 folder=$2 again=$3 k input
+measure() { # NAME FOLDER AGAIN ARGUMENTS...: the five measurements. fresh_KIND tells which ones were made now
+    local name=$1 folder=$2 again=$3 k input without
     shift 3
     for k in "${kinds[@]}"; do
-        input=$models
+        input=$models without=(${exclude[@]+"${exclude[@]}"})
+        [ "$k" != plddt ] || without=()         # it has no --exclude: it proposes what to give to the others
         if [ "$k" = hbonds ]; then
             [ -n "$with_h" ] || { outcome+=("FAILED  $name: hbonds, as there are no hydrogens"); failed=$((failed + 1)); continue; }
             input=$with_h
         fi
         step "$name: $k" "$folder/$k" "$again" "af3_ensemble_$k.py" "$input" "$@" \
-            ${numbering[@]+"${numbering[@]}"} ${exclude[@]+"${exclude[@]}"}
+            ${numbering[@]+"${numbering[@]}"} ${without[@]+"${without[@]}"}
         [ -z "$did" ] || eval "fresh_$k=1"
     done
 }
@@ -234,6 +237,7 @@ fresh_hbonds="" fresh_contacts="" fresh_asa="" fresh_phipsi=""
 measure "reduced ensemble" "$results_reduced" "$again" --only "$reduced/models"
 
 for k in "${kinds[@]}"; do
+    [ "$k" != plddt ] || continue               # it has no --compare
     if [ -z "$dry" ] && ! finished "$results_reduced/$k"; then continue; fi     # it has just failed
     a=full_$k b=fresh_$k
     step "comparison: $k" "$compare/$k" "${!a}${!b}" "af3_ensemble_$k.py" --compare "$full/$k" "$results_reduced/$k" --names full reduced
