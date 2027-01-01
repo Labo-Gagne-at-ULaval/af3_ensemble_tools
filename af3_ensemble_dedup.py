@@ -147,6 +147,7 @@ from concurrent.futures import ThreadPoolExecutor
 MAX_THREADS = 8
 for _v in ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS"):
     os.environ.setdefault(_v, "1")  # the workers below do the parallel work; set before numpy is loaded
+from af3_ensemble_config import parse
 import numpy as np
 from scipy.linalg import eigh
 from scipy.optimize import linprog, milp, LinearConstraint, Bounds
@@ -1055,7 +1056,9 @@ class Measured:
             place[program] = [part.at[m] for m in names]
         self.exposed, self.limit = None, results.limit()
         if "af3_ensemble_asa" in place:
-            self.exposed = np.array([results.exposed[r][place["af3_ensemble_asa"]].all() for r in results.res])  # in all the models
+            known = results.exposed  # without the residues that --exclude of af3_ensemble_asa.py removed: these do not count as exposed
+            self.exposed = np.array([r in known and known[r][place["af3_ensemble_asa"]].all() for r in results.res])  # in all the models
+        self.left_out = list(dict.fromkeys(filter(None, (results.parts[p].settings.get("excluded") for p in place))))
         self.items, self.rows, self.unmeasured = [], [], 0  # items: (kind, residue, atom, residue, atom), the atoms for hydrogen bonds only
         kinds = {"salt": SALT, "hbond": HBONDS, "hydrophobic": HYDROPHOBIC}
         for key, v in results.found.items():
@@ -1899,10 +1902,12 @@ def run(argv, log):
     p.add_argument("--seed", type=int, default=0)
     p.add_argument("--threads", type=int, default=min(MAX_THREADS, len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else os.cpu_count() or 1),
                    help=f"parallel workers (default: the available cores, at most {MAX_THREADS}); it changes the speed, not the result")
-    a = p.parse_args(argv)
+    a = parse(p, argv, "dedup")
+    if "eps_flex_loop" in a.from_config and a.flex_loops.lower() == "none":  # a default for the runs that use it
+        a.eps_flex_loop = None
     if a.eps_flex_loop is not None and a.flex_loops.lower() == "none":
         p.error("--eps-flex-loop has no effect without --flex-loops")
-    asked = any(q.split("=")[0] == "--prefer-rank" for q in argv)
+    asked = "prefer_rank" in a.given
     a.eps_flex_loop = 1.0 if a.eps_flex_loop is None else a.eps_flex_loop
     if a.suggest == "rmsf" and a.core:
         p.error("--suggest rmsf looks for the core, so it cannot be used with --core")
@@ -1913,9 +1918,12 @@ def run(argv, log):
     if min(a.eps, a.eps_flex_loop, a.eps_window) <= 0:
         p.error("thresholds must be positive")
     sweep = None if a.sweep is None else sweep_values(a.sweep, p.error)
-    a.formats = [f for f in FORMATS if getattr(a, f)] or ["png"]
+    a.formats = [f for f in FORMATS if getattr(a, f)] or ["png"] * ("png" not in a.given)  # --nopng alone: no plots
     if a.interaction_min_count < 1:
         p.error("--interaction-min-count must be at least 1")
+    if not a.keep_interactions:
+        a.interaction_min_count = 1 if "interaction_min_count" in a.from_config else a.interaction_min_count
+        a.exposed_contacts = a.exposed_contacts and "exposed_contacts" not in a.from_config
     if not a.keep_interactions and (a.interaction_min_count != 1 or a.exposed_contacts):
         p.error("--interaction-min-count and --exposed-contacts go with --keep-interactions")
     for top in filter(None, (a.keep_interactions or "").split(",")):
@@ -1986,6 +1994,8 @@ def run(argv, log):
               + f", from {a.keep_interactions}" + (f"; not there: {', '.join(found.missing)}" if found.missing else ""))
         if found.unmeasured:
             print(f"                       {found.unmeasured} others involve residues that are not measured, and are not looked at")
+        if found.left_out:
+            print(f"                       measured with --exclude {'; '.join(found.left_out)}, so nothing is known there, and nothing is protected")
         if found.other_numbers:
             print("                       their residue numbers are not those of this run; the residues were matched by their order")
         lap("interactions")
@@ -2111,16 +2121,17 @@ def run(argv, log):
                                + ([f"{v[0] - v[13]:.0f}"] if split else []) + [f"{q:.4f}" for k, q in enumerate(v) if 5 <= k % 13 < 9]
                                + [f"{q:.4f}" for k, q in enumerate(v) if k % 13 >= 9]
                                + [f"{q:.4f}" for *_, u in tables for q in u[t, c, 13:]])
-        try:
-            plot_sweep([os.path.join(a.out, f"sweep.{f}") for f in a.formats], sweep, el if flex else None, tables, a.eps, sweep_panels(scale, a.vendi_width),
-                       [f"--method {a.method}     --atoms {a.atoms}" + (f" ({ATOM_LABEL[a.atoms]})" if a.atoms != "ca" else ""),
-                        f"--core {ens.ranges(core)}" + ("" if a.core else " (suggested)"),
-                        f"--measure-rmsd {ens.ranges(measured)}" + ("" if a.measure_rmsd else " (suggested)")]
-                       + [f"--flex-loops {ens.ranges(i for q in flex for i in q)}"] * bool(flex), a.title)
-        except ImportError:
-            print("matplotlib is not installed: the sweep plot was skipped (its data are in sweep.csv)")
+        if a.formats:
+            try:
+                plot_sweep([os.path.join(a.out, f"sweep.{f}") for f in a.formats], sweep, el if flex else None, tables, a.eps, sweep_panels(scale, a.vendi_width),
+                           [f"--method {a.method}     --atoms {a.atoms}" + (f" ({ATOM_LABEL[a.atoms]})" if a.atoms != "ca" else ""),
+                            f"--core {ens.ranges(core)}" + ("" if a.core else " (suggested)"),
+                            f"--measure-rmsd {ens.ranges(measured)}" + ("" if a.measure_rmsd else " (suggested)")]
+                           + [f"--flex-loops {ens.ranges(i for q in flex for i in q)}"] * bool(flex), a.title)
+            except ImportError:
+                print("matplotlib is not installed: the sweep plot was skipped (its data are in sweep.csv)")
         lap("files and plot")
-        print(f"\nsweep.csv, sweep.json and the plot written to {a.out}/")
+        print(f"\nsweep.csv{', sweep.json and the plot' if a.formats else ' and sweep.json'} written to {a.out}/")
         print(f"time {clock[-1] - clock[0]:.1f} s with {a.threads} thread{'s' * (a.threads > 1)}: " + ", ".join(f"{k} {v:.1f}" for k, v in spent))
         return
 
@@ -2308,18 +2319,19 @@ def run(argv, log):
             for i in range(n):
                 w.writerow([ens.names[i], tag[i], "main" if grp[i] else "outside", *(f"{v:.3f}" for v in both[0][2][i]), *("" if np.isnan(v) else f"{v:.3f}" for v in own[i])])
     out_paths = lambda name: [os.path.join(a.out, f"{name}.{e}") for e in a.formats]
-    try:
-        plot_rmsf(out_paths("rmsf"), ens, fa, fk, len(final), core, flex, excl, a.atoms, None if pa is None else (pa, pk), a.title)
-        plot_map(out_paths("map"), panels, tag, grp, top, {"ptm": "pTM", "iptm": "ipTM", "plddt": "pLDDT"}.get(a.prefer_rank, a.prefer_rank), a.title)
-        if regions:
-            plot_map(out_paths("map_regions"), [(f"{t} (correlation {c:.2f})", *q) for (t, *q), c in zip(both, linked)], tag, grp, top,
-                     {"ptm": "pTM", "iptm": "ipTM", "plddt": "pLDDT"}.get(a.prefer_rank, a.prefer_rank), a.title,
-                     [*map(ens.ranges, regions), f"Largest movement of each region, after fitting on the core ({ATOM_LABEL[a.atoms]})"])
-        plot_axes(out_paths("map_axes"), ens, [(f"{t} ({mask.sum()})", q, v) for (t, mask, _, q), v in zip(panels, axes)], core, flex, excl, a.atoms, a.title)
-        plot_phipsi_vendi(out_paths("phipsi_vendi"), ens, local.residues, local.counted,
-                          [(*q[:3], b, k) for q, b, k in zip(profiles, apart[::2], apart[1::2])], core, flex, excl, a.vendi_width, a.title)
-    except ImportError:
-        print("matplotlib is not installed: the plots were skipped (their data are in rmsf.csv, map.csv, map_axes.csv and phipsi_vendi.csv)")
+    if a.formats:
+        try:
+            plot_rmsf(out_paths("rmsf"), ens, fa, fk, len(final), core, flex, excl, a.atoms, None if pa is None else (pa, pk), a.title)
+            plot_map(out_paths("map"), panels, tag, grp, top, {"ptm": "pTM", "iptm": "ipTM", "plddt": "pLDDT"}.get(a.prefer_rank, a.prefer_rank), a.title)
+            if regions:
+                plot_map(out_paths("map_regions"), [(f"{t} (correlation {c:.2f})", *q) for (t, *q), c in zip(both, linked)], tag, grp, top,
+                         {"ptm": "pTM", "iptm": "ipTM", "plddt": "pLDDT"}.get(a.prefer_rank, a.prefer_rank), a.title,
+                         [*map(ens.ranges, regions), f"Largest movement of each region, after fitting on the core ({ATOM_LABEL[a.atoms]})"])
+            plot_axes(out_paths("map_axes"), ens, [(f"{t} ({mask.sum()})", q, v) for (t, mask, _, q), v in zip(panels, axes)], core, flex, excl, a.atoms, a.title)
+            plot_phipsi_vendi(out_paths("phipsi_vendi"), ens, local.residues, local.counted,
+                              [(*q[:3], b, k) for q, b, k in zip(profiles, apart[::2], apart[1::2])], core, flex, excl, a.vendi_width, a.title)
+        except ImportError:
+            print("matplotlib is not installed: the plots were skipped (their data are in rmsf.csv, map.csv, map_axes.csv and phipsi_vendi.csv)")
     line = lambda m: f"diversity retained {m['diversity_retained_V']:.0%}, evenness {m['evenness_J']:.2f}"
     print(line(fsc))
     if msc:

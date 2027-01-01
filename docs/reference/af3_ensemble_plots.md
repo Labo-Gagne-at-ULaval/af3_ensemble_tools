@@ -11,6 +11,7 @@ Draws the plots of the four measuring programs. **You do not run it yourself**: 
 | `--png` | for the screen, slides and documents: 3840 × 2160 pixels |
 | `--svg` | to edit in Inkscape or Illustrator. The text stays text |
 | `--pdf` | for print and papers |
+| `--nopng`, `--nosvg`, `--nopdf` | do not write this format, when the [configuration file](../configuration.md) asks for it |
 | `--title TEXT` | title on top of every plot, in quotes |
 
 Several formats can be given at once. To draw the plots of results that you already have, run the same command again with `--overwrite` and a format.

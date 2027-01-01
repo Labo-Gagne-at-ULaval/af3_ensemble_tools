@@ -68,8 +68,10 @@ If the `_summary_confidences.json` files of AlphaFold 3 are beside the models, t
 | `--vendi-width DEG` | differences of φ or ψ well below this are not different states (default 30°) |
 | `--map-regions X Y` | also draw a map with one region per axis, e.g. `--map-regions A:53-59 A:77-102` |
 | `--png`, `--svg`, `--pdf` | format of the plots; several can be given. PNG when none is, as this program always draws its plots |
+| `--nopng`, `--nosvg`, `--nopdf` | do not write this format, when the [configuration file](../configuration.md) asks for it. `--nopng` without another format: no plots |
 | `--title TEXT` | title on top of every plot, in quotes |
 | `--threads N` | number of processes (default: all cores, 8 at most; Linux only). It changes the speed, not the result |
+| `--config FILE`, `--noconfig` | use another [configuration file](../configuration.md) than `af3_ensemble.toml`, or none |
 
 ## Suggested residues
 

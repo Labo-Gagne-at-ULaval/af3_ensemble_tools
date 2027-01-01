@@ -53,6 +53,7 @@ Examples
   af3_ensemble_phipsi.py models/ --start 25 --exclude A:190-206 -o pp_full
 """
 import argparse, os, sys, time
+from af3_ensemble_config import parse
 from af3_ensemble_dedup import Ensemble, Log, MAX_THREADS, dihedral, phipsi
 from af3_ensemble_hbonds import Comparison, find_models, percent, plain, prepare, read_csv, resample, save_report, seed_of, write_csv
 from af3_ensemble_plots import add_options, check_options, draw, plot_files
@@ -279,7 +280,7 @@ def run(argv, log):
     renumber.add_argument("--offset", type=int, default=0, help="instead of --start: added to the residue numbers of all chains (default 0)")
     add_options(p)
     p.add_argument("--threads", type=int, default=min(MAX_THREADS, os.cpu_count() or 1), help=f"processes (default: all cores, {MAX_THREADS} at most)")
-    args = p.parse_args(argv)
+    args = parse(p, argv, "phipsi")
     if bool(args.input) == bool(args.compare):
         p.error("give either models to analyse, or --compare and two output folders")
     if args.names and not args.compare:

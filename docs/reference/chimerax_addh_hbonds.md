@@ -21,6 +21,7 @@ Run it with `python`, not inside ChimeraX: it finds ChimeraX and starts it by it
 | every | use one model in this many, in name order (default 1: all) |
 | `--jobs N` | how many ChimeraX run at the same time (default: one per core, 8 at most). Use fewer if the computer runs out of memory |
 | `--chimerax PATH` | the ChimeraX program, when it is not found by itself. It can also be given once and for all in the environment variable `CHIMERAX` |
+| `--config FILE`, `--noconfig` | use another [configuration file](../configuration.md) than `af3_ensemble.toml`, or none |
 
 There is no `--start` or `--offset` here: the files keep their residue numbers, and the programs that read them renumber.
 

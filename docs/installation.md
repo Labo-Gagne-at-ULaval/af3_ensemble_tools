@@ -10,7 +10,7 @@ cd af3_ensemble_dedup
 pip install -r requirements.txt
 ```
 
-This installs numpy, scipy (1.9 or later) and matplotlib (3.5 or later). Check that it works:
+This installs numpy, scipy (1.9 or later) and matplotlib (3.5 or later), and, for Python 3.9 and 3.10, tomli, which reads the [configuration file](configuration.md). Check that it works:
 
 ```
 python af3_ensemble_dedup.py --help

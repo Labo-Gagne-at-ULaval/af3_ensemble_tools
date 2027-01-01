@@ -11,3 +11,6 @@ __pycache__/
 # results
 dedup_out/
 reduced/
+
+# your own configuration
+af3_ensemble.toml

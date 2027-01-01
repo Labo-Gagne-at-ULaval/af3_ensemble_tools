@@ -41,7 +41,7 @@ def add_options(p):
 def check_options(p, args):
     """Stops before the work, not after, when the plots cannot be drawn"""
     args.formats = [f for f in FORMATS if getattr(args, f)]
-    if args.title and not args.formats:
+    if args.title and not args.formats and "title" not in args.from_config:
         p.error("--title goes with --png, --svg or --pdf")
     if args.formats:
         try:
