@@ -8,6 +8,7 @@ Runs all the analysis programs on an ensemble, one after the other, with one com
 ./af3_ensemble_all.sh models --start 30 --png             # hydrogens, then the five measurements
 ./af3_ensemble_all.sh models --start 30 --png --reduce    # and the reduction, its measurements and the comparison
 ./af3_ensemble_all.sh models --nohbonds                   # without ChimeraX
+./af3_ensemble_all.sh models --results results_msa2       # instead of results_full
 ```
 
 It is a bash script, for Linux and macOS. On Windows, run it in WSL. From another folder, give its path: `~/af3_ensemble_tools/af3_ensemble_all.sh models`.
@@ -45,7 +46,10 @@ These are the commands and folders of the [tutorial](../tutorial.md). Each comma
 | `--reduce` | also reduce the ensemble, measure the reduced one, and compare the two |
 | `--nohbonds` | leave out the hydrogens and the hydrogen bonds. ChimeraX is then not needed |
 | `--hydrogens FOLDER` | the models with hydrogens are already in this folder: ChimeraX is not started. For hydrogens added by [another program](../methods.md#hydrogens) |
-| `-o FOLDER` | folder in which `results_full/`, `reduced/`, `results_reduced/` and `compare/` are written (default: the current one) |
+| `--results FOLDER` | folder of the results, instead of `results_full` |
+| `--results-reduced FOLDER` | with `--reduce`, folder of the results of the reduced ensemble, instead of `results_reduced` |
+| `--comparison FOLDER` | with `--reduce`, folder of the comparison, instead of `compare` |
+| `-o FOLDER` | folder in which all these folders are written (default: the current one) |
 | `--resume` | keep the results that are already there, and do only what is missing |
 | `--overwrite` | replace the results that are already there. The hydrogens are kept: delete `models_H/` to add them again |
 | `--dry-run` | only show the commands |
@@ -74,7 +78,18 @@ eps = 0.3
 
 ### Names of the folders
 
-An `out` in the section of a program gives the name of its folder, instead of `hbonds`, `contacts`, `asa`, `phipsi` and `plddt`:
+**The main folders.** `--results`, `--results-reduced`, `--comparison` and `-o` can also be in the configuration file, in the section `[all]`. The command line wins over it.
+
+```toml
+[all]
+results = "results_msa1"
+results-reduced = "results_msa1_reduced"
+comparison = "compare_msa1"
+```
+
+They can be paths, which begin in the folder of `-o`, or in the current one without `-o`. With `--reduce`, none of them can be inside another. To keep several complete analyses apart, the simplest is one `-o` for each: `-o msa1`, `-o msa2`. The other programs have no fixed name for these folders: give them yours, for example `python af3_ensemble_query.py 47 results_msa1`.
+
+**The folder of each program.** An `out` in the section of a program gives the name of its folder, instead of `hbonds`, `contacts`, `asa`, `phipsi` and `plddt`:
 
 ```toml
 [hbonds]
@@ -84,13 +99,15 @@ out = "hbonds_out"
 out = "dedup_out"
 ```
 
-The hydrogen bonds then go in `results_full/hbonds_out/`, and with `--reduce` also in `results_reduced/hbonds_out/` and `compare/hbonds_out/`. The `out` of `[dedup]` is used instead of `reduced`. Only the last part of a path is used: `out = "results_full/hbonds"` is the same as `out = "hbonds"` here. The names `results_full`, `results_reduced` and `compare` do not change; `-o` says where they are.
+The hydrogen bonds then go in `results_full/hbonds_out/`, and with `--reduce` also in `results_reduced/hbonds_out/` and `compare/hbonds_out/`. The `out` of `[dedup]` is used instead of `reduced`. Only the last part of a path is used: `out = "results_full/hbonds"` is the same as `out = "hbonds"` here.
 
 With `hbonds` in `[contacts]`, the program also says which salt bridges are hydrogen bonds. Whatever the folder written there, this script uses the hydrogen bonds that it has just measured, except with `--nohbonds`.
 
 ## Printed summary
 
-What the programs print appears as they run, and is kept in the `run.log` of each folder. The script ends with a list of the steps:
+What the programs print appears as they run. It is kept twice: each program writes its own part in the `run.log` of its folder, and `results_full/run.log` holds the whole run, with the date, the command, what ChimeraX did, the messages of what failed, and the summary. `--resume` adds to this file; any other run begins it again. `--dry-run` writes nothing.
+
+The script ends with a list of the steps:
 
 ```
 === Summary (0 min 5 s)

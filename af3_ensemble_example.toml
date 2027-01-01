@@ -91,3 +91,9 @@
 [chimerax_addh_hbonds]
 #jobs = 4                       # example: how many ChimeraX run at the same time
 #chimerax = "/opt/chimerax/bin/ChimeraX" # example: where ChimeraX is, when it is not found by itself
+
+[all]                           # af3_ensemble_all.sh: where the results go
+#results = "results_full"
+#results-reduced = "results_reduced" # with --reduce
+#comparison = "compare"         # with --reduce
+#out = "tLRAT"                  # example: folder in which all these are written, instead of the current one
