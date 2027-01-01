@@ -20,7 +20,7 @@ Needs : Python 3.11+, or the package tomli with an older one
 import argparse, os, sys
 
 NAME = "af3_ensemble.toml"
-SECTIONS = ["sort", "hbonds", "contacts", "asa", "phipsi", "dedup", "query", "chimerax_addh_hbonds"]
+SECTIONS = ["sort", "hbonds", "contacts", "asa", "phipsi", "plddt", "dedup", "query", "chimerax_addh_hbonds"]
 SHARED = ["start", "offset", "exclude", "title", "png", "svg", "pdf", "threads"]
 NUMBERING = {"start", "offset"}        # only one of the two can be given, so one replaces the other
 ONE_RUN = ["overwrite", "dry-run", "compare", "names", "only", "check", "distance", "split", "models", "pymol", "suggest", "sweep"]  # what a single run does

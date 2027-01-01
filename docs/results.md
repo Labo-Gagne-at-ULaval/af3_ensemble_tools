@@ -10,6 +10,7 @@ What each table and plot shows, what to look for, and what not to conclude. The 
 - [Hydrophobic interactions](#hydrophobic-interactions)
 - [Solvent exposure](#solvent-exposure)
 - [Backbone angles](#backbone-angles)
+- [pLDDT](#plddt)
 - [Comparing two ensembles](#comparing-two-ensembles)
 - [Choosing eps](#choosing-eps)
 - [The reduced ensemble](#the-reduced-ensemble)
@@ -21,7 +22,7 @@ What each table and plot shows, what to look for, and what not to conclude. The 
 
 **The percentages of a reduced ensemble say even less.** The reduction removes near-identical models, so common conformations shrink and rare ones grow. Use it to know which states exist, not how often.
 
-**Look at the pLDDT.** All the tables give it, as `plddt` or `lowest_plddt` (the lower of the two residues). Where it is below 50, AlphaFold 3 has no confident structure to offer: in the example, the His tag at the end of the chain gives hydrogen bonds between neighbouring His that mean nothing. `--exclude` leaves such residues out.
+**Look at the pLDDT.** All the tables give it, as `plddt` or `lowest_plddt` (the lower of the two residues). Where it is below 50, AlphaFold 3 has no confident structure to offer: in the example, the His tag at the end of the chain gives hydrogen bonds between neighbouring His that mean nothing. `--exclude` leaves such residues out, and [`af3_ensemble_plddt.py`](#plddt) tells which ones they are.
 
 **A cutoff is a convention.** An interaction at 4.1 Å is not absent, it is above 4.0 Å. When a frequency matters to you, look at the distances behind it.
 
@@ -186,6 +187,28 @@ The angles themselves along the sequence. A residue with one dark mark has one c
 ![Ramachandran plot of the ensemble](images/ramachandran.png)
 
 All residues of all models. On the right are the residues other than Gly that have a positive φ. A few are normal, often in turns, but each deserves a look, as they can also reveal a poorly modelled region.
+
+## pLDDT
+
+Drawn by [`af3_ensemble_plddt.py`](reference/af3_ensemble_plddt.md). Each page has three plots: all heavy atoms of the residue, its backbone (N, CA, C), and its side chain. The dotted lines are at 90, 70 and 50. The axis goes from 30 to 100, so lower values are cut. The line of the side chain stops at each Gly, which has none. With several protein chains, each has its own pages.
+
+### `plddt_mean`
+
+![Mean pLDDT of each residue](images/plddt_mean.png)
+
+The line is the mean over the models, and the gray area one SD on each side. Look for
+
+- **a low line:** AlphaFold 3 has no confident structure there. Here, these are the first residues (30-37) and the His tag (201-211), below 50 for the backbone;
+- **a wide gray area:** the confidence depends on the model. Here residues 82-92 and 179-190. Such residues often have several conformations, so look at their [backbone angles](#backbone-angles) and [exposure](#solvent-exposure);
+- **a side chain far below its backbone:** the backbone is well placed, but the side chain is not. Trust its salt bridges and hydrogen bonds less.
+
+### `plddt_median`
+
+![Median pLDDT of each residue](images/plddt_median.png)
+
+The same with the median and MAD_scaled. A small group of unusual models hardly changes these. Where the gray area is **wide with the SD and narrow here**, a few models are far from all the others: here residues 76-81 and 95-101. Where it is wide in both, much of the ensemble varies.
+
+A low pLDDT is a lack of confidence. It is often found in disordered regions, but it is not a measurement of mobility.
 
 ## Comparing two ensembles
 

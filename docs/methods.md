@@ -10,6 +10,7 @@ What the programs compute, with the cutoffs, the reasons for them, and the refer
 - [Hydrophobic interactions](#hydrophobic-interactions)
 - [Solvent accessible surface area](#solvent-accessible-surface-area)
 - [Backbone angles](#backbone-angles)
+- [pLDDT](#plddt)
 - [Frequencies and comparisons](#frequencies-and-comparisons)
 - [Reducing an ensemble](#reducing-an-ensemble)
 - [For a methods section](#for-a-methods-section)
@@ -170,6 +171,24 @@ The entropy measures how widely an angle is spread, whatever the number of confo
 For φ and ψ together the highest value is 6.36. The entropy has no unit (nats). It describes the models, and is not a thermodynamic entropy.
 
 Two corrections are made. A few models fill fewer bins than many do, which lowers the entropy, so (occupied bins − 1) / 2N is added (Miller-Madow correction, N being the number of models). And a residue on the edge of a bin would seem to have two conformations, so the result is the mean over 5 positions of the bins. Compare only entropies made with the same bin width.
+
+## pLDDT
+
+The pLDDT is the confidence of AlphaFold 3 in the local position of an atom, from 0 to 100. AlphaFold 3 gives one to each atom and writes it in the B-factor column of its models. `af3_ensemble_plddt.py` averages it over three sets of protein atoms:
+
+| Name | Atoms |
+|---|---|
+| `pLDDT` | all heavy atoms |
+| `backbone_pLDDT` | N, CA and C |
+| `sidechain_pLDDT` | all heavy atoms except N, CA, C and O. The second O at the end of a chain (OXT) is left out too. Gly has none of these atoms, and so no value |
+
+The backbone O counts only in the first set. Ligands, ions and hydrogens are ignored.
+
+**Each average is made within one model first.** `model_pLDDT` is the average over the atoms of a whole model, in which each atom counts once, and `per_residue_pLDDT` the average over the atoms of one residue in one model. The mean and the median are then taken **over the models**.
+
+**Spread.** The mean is given with the SD (n − 1), and the median with MAD_scaled, the median absolute deviation × 1.4826. This factor makes it equal to the SD when the values are normally distributed. A few unusual models change the mean and the SD, but hardly the median and MAD_scaled.
+
+**Limits.** The dotted lines of the plots, at 90, 70 and 50, are those of the [AlphaFold Protein Structure Database](https://alphafold.ebi.ac.uk): very high confidence above 90, high from 70, low from 50, and very low below 50. Residues whose mean **or** median is below 50 are proposed for `--exclude`, once by the backbone and once by the side chain.
 
 ## Frequencies and comparisons
 

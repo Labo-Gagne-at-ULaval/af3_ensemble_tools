@@ -80,13 +80,14 @@ Only the hydrogen bonds need this step. Skip it, and the hydrogen bond commands 
 
 ## 2. Measure the full ensemble
 
-Four programs measure the ensemble. Give them output folders side by side in one folder, here `results_full/`, because later steps read that folder as a whole:
+Five programs measure the ensemble. Give them output folders side by side in one folder, here `results_full/`, because later steps read that folder as a whole:
 
 ```
 python af3_ensemble_hbonds.py   models_H/ --start 30 -o results_full/hbonds   --png
 python af3_ensemble_contacts.py models/   --start 30 -o results_full/contacts --png
 python af3_ensemble_asa.py      models/   --start 30 -o results_full/asa      --png
 python af3_ensemble_phipsi.py   models/   --start 30 -o results_full/phipsi   --png
+python af3_ensemble_plddt.py    models/   --start 30 -o results_full/plddt    --png
 ```
 
 The first reads `models_H/`, the others `models/`. `--png` draws the plots; without it there are only tables. The slowest is the ASA, about a minute here on 4 cores.
@@ -114,6 +115,16 @@ Results in results_full/hbonds/ (13 s)
 - **Per model:** a typical model has 171 hydrogen bonds. The number depends on the definition, so the counts by [three definitions](methods.md#hydrogen-bonds) are given.
 - **In the ensemble:** 338 different bonds occur at least once. The 134 found in 90% of the models or more are the stable framework. The 64 in between are the interesting ones: they are formed in some models and not in others.
 - **The last lines:** for 11% of the bonds, the position of the hydrogen was a choice of ChimeraX. Trust their frequencies less.
+
+The last program says how confident AlphaFold 3 is, and which residues you may want to leave out:
+
+```
+Residues whose mean or median pLDDT is below 50, to be given to the other programs:
+  backbone (19)    --exclude A:30-37+201-211
+  sidechain (22)   --exclude A:30+32-34+36-39+196-197+199+201-211
+```
+
+These are only proposals. To follow one, copy it into the commands of the other measurements. This tutorial leaves nothing out.
 
 What the tables and plots contain is explained in [Reading the results](results.md).
 

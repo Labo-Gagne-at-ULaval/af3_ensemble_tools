@@ -5,7 +5,7 @@ Runs all the analysis programs on an ensemble, one after the other, with one com
 [Tutorial](../tutorial.md) · [Configuration file](../configuration.md) · [All reference pages](../../README.md#documentation)
 
 ```
-./af3_ensemble_all.sh models --start 30 --png             # hydrogens, then the four measurements
+./af3_ensemble_all.sh models --start 30 --png             # hydrogens, then the five measurements
 ./af3_ensemble_all.sh models --start 30 --png --reduce    # and the reduction, its measurements and the comparison
 ./af3_ensemble_all.sh models --nohbonds                   # without ChimeraX
 ```
@@ -23,14 +23,15 @@ It is a bash script, for Linux and macOS. On Windows, run it in WSL. From anothe
 | Salt bridges, hydrophobic interactions | `af3_ensemble_contacts.py` | `results_full/contacts/` |
 | Solvent exposure | `af3_ensemble_asa.py` | `results_full/asa/` |
 | Backbone angles | `af3_ensemble_phipsi.py` | `results_full/phipsi/` |
+| pLDDT | `af3_ensemble_plddt.py` | `results_full/plddt/` |
 
 With `--reduce`, it goes on with
 
 | Step | Program | Results |
 |---|---|---|
 | Reduction, with `--keep-interactions results_full` | `af3_ensemble_dedup.py` | `reduced/` |
-| The same four measurements, on the kept models | as above | `results_reduced/` |
-| Comparison of the full and reduced ensembles | as above, with `--compare` | `compare/` |
+| The same five measurements, on the kept models | as above | `results_reduced/` |
+| Comparison of the full and reduced ensembles | as above, with `--compare`. The pLDDT has no comparison | `compare/` |
 
 These are the commands and folders of the [tutorial](../tutorial.md). Each command is printed before it runs, so you can repeat one by itself.
 
@@ -49,7 +50,7 @@ These are the commands and folders of the [tutorial](../tutorial.md). Each comma
 | `--overwrite` | replace the results that are already there. The hydrogens are kept: delete `models_H/` to add them again |
 | `--dry-run` | only show the commands |
 | `--start N`, `--offset N` | residue numbers, given to all the programs that read the models |
-| `--exclude RANGES` | residues left out of the measurements, e.g. `A:194-211` for a tag. The reduction does not have this option |
+| `--exclude RANGES` | residues left out of the measurements, e.g. `A:194-211` for a tag. The pLDDT and the reduction do not have this option. The pLDDT program proposes which residues to give here |
 | `--title TEXT` | title on top of every plot, in quotes |
 | `--png`, `--svg`, `--pdf` | write the plots in this format. Without them, only the reduction has plots |
 | `--nopng`, `--nosvg`, `--nopdf` | do not write this format, when the configuration file asks for it |
@@ -84,6 +85,7 @@ What the programs print appears as they run, and is kept in the `run.log` of eac
   done    full ensemble: contacts (1 s)
   done    full ensemble: asa (4 s)
   done    full ensemble: phipsi (0 s)
+  done    full ensemble: plddt (1 s)
 ```
 
 Here ChimeraX was not installed. The other measurements were made all the same. The reduction is not started when a measurement failed, because it uses them.

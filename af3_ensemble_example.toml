@@ -53,6 +53,9 @@
 #entropy-bin = 15               # degrees
 #out = "phipsi_out"
 
+[plddt]
+#out = "plddt_out"
+
 [dedup]
 #eps = 0.3                      # A, models closer than this are redundant
 #core = "A:38-54+58-76+103-178" # example: residues used to superpose the models
