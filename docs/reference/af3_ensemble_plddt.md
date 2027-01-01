@@ -82,4 +82,4 @@ After `chain`, `number` and `residue`, there are four columns for each of the th
 
 ## Plots
 
-`plddt_mean` and `plddt_median`. With several protein chains, each has its own: `plddt_mean_A`, `plddt_mean_B`, and so on. [What they show](../results.md#plddt).
+`plddt_mean` and `plddt_median`. In the plot of the side chains, Gly has the value of its backbone, marked by an open circle; in the table it stays empty. With several protein chains, each has its own: `plddt_mean_A`, `plddt_mean_B`, and so on. [What they show](../results.md#plddt).
