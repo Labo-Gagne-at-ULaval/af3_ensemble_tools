@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-The plots of af3_ensemble_hbonds.py, af3_ensemble_contacts.py, af3_ensemble_asa.py and af3_ensemble_phipsi.py.
+The plots of af3_ensemble_sort.py, af3_ensemble_hbonds.py, af3_ensemble_contacts.py, af3_ensemble_asa.py and af3_ensemble_phipsi.py.
 It is not run by itself: these programs call it when --png, --svg or --pdf is given.
 
 Every plot is drawn from the .csv files of the output folder, so it shows what these files hold. Colours are those of the
@@ -19,7 +19,8 @@ PER_ROW = 100     # residues in one row of a plot along the sequence, unless tha
 MODELS = "Models (%)"
 ONE = {"ALA": "A", "ARG": "R", "ASN": "N", "ASP": "D", "CYS": "C", "GLU": "E", "GLN": "Q", "GLY": "G", "HIS": "H", "ILE": "I", "LEU": "L",
        "LYS": "K", "MET": "M", "PHE": "F", "PRO": "P", "SER": "S", "THR": "T", "TRP": "W", "TYR": "Y", "VAL": "V", "MSE": "M"}
-PLOTS = {"af3_ensemble_hbonds": ["hbonds_map", "hbonds_amides", "hbonds_variable", "hbonds_fingerprint", "compare_hbonds", "compare_residues"],
+PLOTS = {"af3_ensemble_sort": ["scores"],
+         "af3_ensemble_hbonds": ["hbonds_map", "hbonds_amides", "hbonds_variable", "hbonds_fingerprint", "compare_hbonds", "compare_residues"],
          "af3_ensemble_contacts": ["salt_bridges_arcs", "salt_bridges_distances", "salt_bridges_combinations", "hydrophobic_network", "hydrophobic_map",
                                    "hydrophobic_fingerprint", "compare_salt_bridges", "compare_hydrophobic"],
          "af3_ensemble_asa": ["asa_relative", "asa_raw", "asa_variable", "compare_asa"],
@@ -58,7 +59,7 @@ def draw(args, program):
     done = []
     with matplotlib.rc_context(STYLE):
         page = Page(args, done)
-        {"af3_ensemble_hbonds": hbonds, "af3_ensemble_contacts": contacts, "af3_ensemble_asa": asa, "af3_ensemble_phipsi": phipsi}[program](page)
+        {"af3_ensemble_sort": scores, "af3_ensemble_hbonds": hbonds, "af3_ensemble_contacts": contacts, "af3_ensemble_asa": asa, "af3_ensemble_phipsi": phipsi}[program](page)
     print(f"\nPlots ({', '.join(args.formats)}): {', '.join(done) or 'none'}")
 
 
@@ -71,7 +72,7 @@ class Page:
             self.report = json.load(fh)
         folder = args.compare[0] if args.compare else args.out
         with open(os.path.join(folder, "report.json")) as fh:
-            self.res = json.load(fh)["residues"]
+            self.res = json.load(fh).get("residues", [])  # af3_ensemble_sort.py has none
         self.at = {tuple(r[:2]): k for k, r in enumerate(self.res)}
         self.chains = list(dict.fromkeys(r[0] for r in self.res))
         self.n = self.report["n_models"]
@@ -654,6 +655,42 @@ def hydrophobic(page, ends, text):
 
     keys, M = incidence(page, page.read("hydrophobic_per_model.csv"), ends)
     fingerprint(page, "hydrophobic_fingerprint", "hydrophobic interactions", [text(k) for k in keys], M)
+
+
+# ---------------------------------------------------------------- sorted models
+def scores(page):
+    """Each score in its own plot, all with the same width and the same bins (100 times larger for pLDDT)"""
+    table, settings, width = page.read("models.csv"), page.report["settings"], page.args.plot_range
+    groups = [(BLUE, "selected"), (ORANGE, "discarded")]
+    folder = np.array([t["folder"] for t in table])
+    fig = page.figure(f"Scores of {page.n} models{', without the ions' if settings['discard_ions'] else ''}. A model is selected when it reaches all the cutoffs (dashed lines).")
+    axes = fig.subplots(1, 5, sharey=True)
+    for ax, (key, label, top, scale) in zip(axes, [("ranking_score", "ranking_score", 1.5, 1), ("ptm", "pTM", 1, 1), ("iptm", "ipTM", 1, 1), ("plddt", "pLDDT", 100, 100),
+                                                   ("fraction_disordered", "fraction_disordered", 1, 1)]):
+        v = np.array([float(t[key] or "nan") for t in table])
+        known, wide, step = v[~np.isnan(v)], min(width * scale, top), .01 * scale
+        ax.set_xlabel(label); grid(ax, "y")
+        if not len(known):
+            ax.set_xlim(0, wide)
+            ax.text(.5, .5, "no value\n(single chain)" if key == "iptm" else "no value", transform=ax.transAxes, ha="center", va="center")
+            continue
+        middle = (known.min() + known.max()) / 2 if np.ptp(known) <= wide else np.median(known)
+        lo = min(max(middle - wide / 2, 0), top - wide)
+        edges = (np.arange(np.floor(lo / step) - 1, np.ceil((lo + wide) / step) + 1) + .5) * step  # a value with 2 decimals is in the middle of a bin
+        ax.hist([v[(folder == f"sorted-{g}") & ~np.isnan(v)] for _, g in groups], edges, stacked=True, color=[c for c, _ in groups], edgecolor="#FFFFFF", lw=.4)
+        ax.set_xlim(lo, lo + wide)
+        cut = settings["cutoffs"].get(key)
+        if cut is not None:
+            inside = lo <= cut <= lo + wide
+            if inside:
+                ax.axvline(cut, color=BLACK, lw=1.2, ls=(0, (4, 2)))
+            ax.set_title(f"cutoff {cut:g}" + ("" if inside else " (outside the plot)"))
+        out = int(((known < lo) | (known > lo + wide)).sum())
+        if out:
+            ax.text(.98, .98, f"{out} outside\nthe plot", transform=ax.transAxes, ha="right", va="top", fontsize=9)
+    axes[0].set_ylabel("Models")
+    legend(fig, axes[0], [patch(c, f"{g} ({(folder == f'sorted-{g}').sum()})") for c, g in groups])
+    page.save(fig, "scores")
 
 
 # ---------------------------------------------------------------- ASA

@@ -20,10 +20,10 @@ Needs : Python 3.11+, or the package tomli with an older one
 import argparse, os, sys
 
 NAME = "af3_ensemble.toml"
-SECTIONS = ["hbonds", "contacts", "asa", "phipsi", "dedup", "query", "chimerax_addh_hbonds"]
+SECTIONS = ["sort", "hbonds", "contacts", "asa", "phipsi", "dedup", "query", "chimerax_addh_hbonds"]
 SHARED = ["start", "offset", "exclude", "title", "png", "svg", "pdf", "threads"]
 NUMBERING = {"start", "offset"}        # only one of the two can be given, so one replaces the other
-ONE_RUN = ["overwrite", "compare", "names", "only", "check", "distance", "split", "models", "pymol", "suggest", "sweep"]  # what a single run does
+ONE_RUN = ["overwrite", "dry-run", "compare", "names", "only", "check", "distance", "split", "models", "pymol", "suggest", "sweep"]  # what a single run does
 VIEWERS = {"query": ["chimerax"]}      # in af3_ensemble_query.py, --chimerax is such an option too
 NOT_SHARED = {"query": NUMBERING}      # it reads results, which have their final numbers: [shared] would renumber them twice
 WITH_COMPARE = {"out", "title", "png", "svg", "pdf", "threads"}  # the others concern the models, which --compare does not read

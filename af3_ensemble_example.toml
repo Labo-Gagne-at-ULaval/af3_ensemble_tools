@@ -17,6 +17,17 @@
 #pdf = false
 #threads = 8                    # example: number of processes
 
+[sort]
+#name = "tLRAT"                 # example: how the new names begin, instead of the name of the AlphaFold 3 job
+#job = "tlrat_na_cl"            # example: name of the AlphaFold 3 job, when it is not found by itself
+#ranking-score = 0.80           # example: lowest ranking_score of a selected model. Without cutoffs, all models are selected
+#ptm = 0.70                     # example
+#iptm = 0.80                    # example
+#plddt = 75                     # example, 0 to 100
+#discard-ions = false           # true: remove the ions from pTM, ipTM and ranking_score
+#plot-range = 0.5               # width of the horizontal axes of the plot, 100 times more for pLDDT
+#out = "sort_out"
+
 [hbonds]
 #definition = "relaxed"         # relaxed, strict or baker-hubbard
 #dist-tol = 0.4                 # A, added to the distance limits by the relaxed definition
