@@ -721,10 +721,11 @@ def plddt(page):
     for chain in page.chains:
         shown = np.array([k for k, r in enumerate(page.res) if r[0] == chain])
         for name, middle, spread in (("plddt_mean", "mean", "SD"), ("plddt_median", "median", "MAD_scaled")):
-            fig = page.figure(f"pLDDT of each residue{f' of chain {chain}' if len(page.chains) > 1 else ''} over {page.n} models: {middle} (line) ± {spread} (gray"
-                              + (f"; median absolute deviation × {MAD_SCALE}" if spread != "SD" else "") + "). Dotted lines: 90, 70 and 50. Values below 30 are not shown.")
+            note = f"; median absolute deviation × {MAD_SCALE}" if spread != "SD" else ""
+            fig = page.figure(f"{middle.capitalize()} pLDDT (line) ± {spread} (gray{note}) of each residue{f' of chain {chain}' if len(page.chains) > 1 else ''} over {page.n} models. "
+                              "Dotted lines: 90, 70 and 50. Values below 30 are not shown.")
             axes = fig.subplots(3, 1, sharex=True)
-            for ax, (atoms, text) in zip(axes, [("pLDDT", "All heavy atoms"), ("backbone_pLDDT", "Backbone (N, CA, C)"), ("sidechain_pLDDT", "Side chain (Gly, open circles: backbone, as it has no side chain)")]):
+            for ax, (atoms, text) in zip(axes, [("pLDDT", "All heavy atoms"), ("backbone_pLDDT", "Backbone (N, CA, C)"), ("sidechain_pLDDT", "Side chain heavy atoms ; Gly use backbone pLDDT (o)")]):
                 v, s = (whole(page, table, f"{q}_per_residue_{atoms}")[shown] for q in (middle, spread))
                 if atoms == "sidechain_pLDDT":
                     gly = np.array([page.res[k][2] == "GLY" for k in shown])
