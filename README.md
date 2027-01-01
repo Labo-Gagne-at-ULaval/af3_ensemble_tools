@@ -2,6 +2,13 @@
 
 Tools to describe, reduce and compare ensembles of AlphaFold 3 models of a protein.
 
+> [!WARNING]
+> **Software under development.** The options, the output files and the calculations can still change from one version to the next. Check important results independently before you rely on them.
+>
+> - The tools were tested against similar software and closely reproduce its results: ChimeraX for hydrogen bonds, FreeSASA for solvent exposure and MDTraj for backbone angles ([details](docs/methods.md)).
+> - They are currently being put into production for a research project.
+> - Please do not hesitate to submit bugs and suggestions on the [issues page](https://github.com/Labo-Gagne-at-ULaval/af3_ensemble_tools/issues).
+
 AlphaFold 3 can give hundreds of models of the same protein. Most are nearly identical, and a few are not. These programs
 
 - **measure** each model: hydrogen bonds, salt bridges, hydrophobic interactions, solvent exposure and backbone angles;

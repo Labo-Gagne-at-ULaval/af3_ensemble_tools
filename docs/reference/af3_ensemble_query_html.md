@@ -12,6 +12,8 @@
 
 Your browser may ask whether to "upload" the files. This only lets the page read them; they are not sent anywhere.
 
+**Dismiss** hides the warning at the top, and the browser remembers it. **⚠ Under development**, beside the title, shows it again.
+
 ## What you can do
 
 | To see | Do this |
