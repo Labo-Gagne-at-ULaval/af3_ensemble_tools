@@ -2,6 +2,8 @@
 
 Looks up what the four measuring programs found on one residue, a pair or a range, in one ensemble or compared between two. It can also split an ensemble in two groups, and write scripts for PyMOL or ChimeraX.
 
+The same in a web browser, without commands: the [graphical interface](../gui.md).
+
 [Examples in the tutorial](../tutorial.md#7-look-up-a-residue-or-a-pair) · [How to read the results](../results.md#one-residue-one-pair-one-split) · [All reference pages](../../README.md#documentation)
 
 ## What you ask

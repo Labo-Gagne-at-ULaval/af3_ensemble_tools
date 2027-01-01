@@ -22,6 +22,8 @@
 
 **`Options from af3_ensemble.toml: ...`** There is a [configuration file](configuration.md) in the folder where you started the program, and these options come from it. `--noconfig` ignores it.
 
+Messages of the web page: see [the graphical interface](gui.md#problems).
+
 ## Questions
 
 **How many models do I need?** The programs were made for 5 to 1000 models. With few of them, the percentages are coarse: with 5 models, the steps are 20 points.

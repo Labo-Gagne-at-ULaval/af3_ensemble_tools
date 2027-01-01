@@ -247,6 +247,8 @@ Without a residue, two folders list what differs most between them:
 python af3_ensemble_query.py results_full results_reduced
 ```
 
+To click on residues instead of writing these commands, use the [graphical interface](gui.md). It gives the same numbers, and can also split the ensemble and write PyMOL scripts, as in the next two steps.
+
 ## 8. Split the ensemble by an interaction
 
 `--split 76 96` separates the models that have the Asp76–Arg96 salt bridge from those that do not, and lists what else differs:
