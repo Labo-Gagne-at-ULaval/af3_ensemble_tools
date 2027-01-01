@@ -27,6 +27,7 @@ button.link { border:0; padding:0; background:none; color:var(--blue); text-alig
 .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap } .row > input[type=text] { flex:1 1 200px; width:auto }
 .small { font-size:13px; color:var(--soft) } .small p { margin:6px 0 }
 .error { background:#fdeee6; border:1px solid var(--salt); border-radius:6px; padding:8px 12px; margin:10px 0 }
+#warning { background:var(--mark); border-bottom:1px solid #E69F00; padding:10px 20px; font-size:13.5px } #warning p { margin:0 } #warning ul { margin:4px 0 0; padding-left:20px } #warning a { color:#005a8d }
 .note { border-left:3px solid #E69F00; padding:2px 10px; margin:8px 0; font-size:13.5px }
 .modes { display:flex; flex-wrap:wrap; gap:4px 18px; margin-bottom:8px } .modes label { display:flex; gap:6px; margin:0; color:inherit; font-size:15px; align-items:center }
 #split { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:6px 0 10px } #split select { width:auto } #split input { width:80px }
@@ -51,6 +52,14 @@ summary { cursor:pointer; color:var(--soft) } .two { display:grid; grid-template
   <span class="small">Your files stay on this computer: nothing is uploaded.</span>
   <span id="status" class="busy" role="status">Starting…</span>
 </header>
+<aside id="warning" aria-label="Warning">
+  <p><b>⚠ Software under development.</b> The options, the output files and the calculations can still change from one version to the next. Check important results independently before you rely on them.</p>
+  <ul>
+    <li>The tools were tested against similar software and closely reproduce its results: ChimeraX for hydrogen bonds, FreeSASA for solvent exposure and MDTraj for backbone angles (<a href="https://github.com/Labo-Gagne-at-ULaval/af3_ensemble_tools/blob/main/docs/methods.md" target="_blank" rel="noopener">details</a>).</li>
+    <li>They are currently being put into production for a research project.</li>
+    <li>Please do not hesitate to submit bugs and suggestions on the <a href="https://github.com/Labo-Gagne-at-ULaval/af3_ensemble_tools/issues" target="_blank" rel="noopener">issues page</a>.</li>
+  </ul>
+</aside>
 <main>
 <div>
   <section id="ens-A"></section>
