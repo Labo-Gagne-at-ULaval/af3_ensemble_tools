@@ -721,18 +721,20 @@ def plddt(page):
     for chain in page.chains:
         shown = np.array([k for k, r in enumerate(page.res) if r[0] == chain])
         for name, middle, spread in (("plddt_mean", "mean", "SD"), ("plddt_median", "median", "MAD_scaled")):
-            fig = page.figure(f"pLDDT of each residue{f' of chain {chain}' if len(page.chains) > 1 else ''} over {page.n} models: {middle} (line) ± {spread} (gray"
-                              + (f"; median absolute deviation × {MAD_SCALE}" if spread != "SD" else "") + "). Dotted lines: 90, 70 and 50. Values below 30 are not shown.")
+            note = f"; median absolute deviation × {MAD_SCALE}" if spread != "SD" else ""
+            fig = page.figure(f"{middle.capitalize()} pLDDT (line) ± {spread} (gray{note}) of each residue{f' of chain {chain}' if len(page.chains) > 1 else ''} over {page.n} models. "
+                              "Dotted lines: 90, 70 and 50. Values below 30 are not shown.")
             axes = fig.subplots(3, 1, sharex=True)
-            for ax, (atoms, text) in zip(axes, [("pLDDT", "All heavy atoms"), ("backbone_pLDDT", "Backbone (N, CA, C)"), ("sidechain_pLDDT", "Side chain (Gly has none)")]):
+            for ax, (atoms, text) in zip(axes, [("pLDDT", "All heavy atoms"), ("backbone_pLDDT", "Backbone (N, CA, C)"), ("sidechain_pLDDT", "Side chain heavy atoms ; Gly use backbone pLDDT (o)")]):
                 v, s = (whole(page, table, f"{q}_per_residue_{atoms}")[shown] for q in (middle, spread))
+                if atoms == "sidechain_pLDDT":
+                    gly = np.array([page.res[k][2] == "GLY" for k in shown])
+                    v, s = (np.where(gly, whole(page, table, f"{q}_per_residue_backbone_pLDDT")[shown], t) for q, t in ((middle, v), (spread, s)))
+                    seen = gly & (v >= 30)
+                    ax.plot(shown[seen], v[seen], "o", mfc="#FFFFFF", mec=BLUE, mew=1.1, ms=4.5, zorder=3, clip_on=False)
                 s = np.nan_to_num(s)  # a single model has none
-                there = np.r_[False, ~np.isnan(v), False]
-                alone = there[1:-1] & ~there[:-2] & ~there[2:]  # between two Gly: no line passes there
                 ax.fill_between(shown, v - s, v + s, color=BLACK, alpha=.17, lw=0)
-                ax.vlines(shown[alone], (v - s)[alone], (v + s)[alone], color=BLACK, alpha=.17, lw=3)
                 ax.plot(shown, v, color=BLUE, lw=1.4)
-                ax.plot(shown[alone], v[alone], "o", color=BLUE, ms=2.5)
                 for y in (90, 70, 50):
                     ax.axhline(y, color=BLACK, lw=.9, ls=":", alpha=.7, zorder=1)
                 page.sequence(ax, shown[0], shown[-1] + 1, label=ax is axes[-1])

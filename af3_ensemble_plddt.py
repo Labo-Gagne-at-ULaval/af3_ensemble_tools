@@ -26,7 +26,8 @@ Output: per_model_plddt.csv    one line per model
         per_residue_plddt.csv  one line per residue: mean, SD, median and MAD_scaled over the models
         report.json, run.log   settings, statistics of the ensemble, proposed --exclude, and all that the program printed
         --png, --svg, --pdf add two pages of plots: plddt_mean (mean and SD) and plddt_median (median and MAD_scaled). With several
-        protein chains, each has its own: plddt_mean_A, plddt_mean_B, ...
+        protein chains, each has its own: plddt_mean_A, plddt_mean_B, ... In the plot of the side chains, Gly has the value of its
+        backbone, marked by an open circle.
 Needs : Python 3.9+, numpy, scipy >= 1.9, matplotlib >= 3.5 for the plots, and af3_ensemble_dedup.py, af3_ensemble_hbonds.py and af3_ensemble_plots.py in the same folder
 
 Examples

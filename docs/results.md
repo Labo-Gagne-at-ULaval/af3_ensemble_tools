@@ -190,7 +190,7 @@ All residues of all models. On the right are the residues other than Gly that ha
 
 ## pLDDT
 
-Drawn by [`af3_ensemble_plddt.py`](reference/af3_ensemble_plddt.md). Each page has three plots: all heavy atoms of the residue, its backbone (N, CA, C), and its side chain. The dotted lines are at 90, 70 and 50. The axis goes from 30 to 100, so lower values are cut. The line of the side chain stops at each Gly, which has none. With several protein chains, each has its own pages.
+Drawn by [`af3_ensemble_plddt.py`](reference/af3_ensemble_plddt.md). Each page has three plots: all heavy atoms of the residue, its backbone (N, CA, C), and its side chain. The dotted lines are at 90, 70 and 50. The axis goes from 30 to 100, so lower values are cut. Gly has no side chain: in the third plot, its value is that of its backbone, marked by an open circle. With several protein chains, each has its own pages.
 
 ### `plddt_mean`
 
