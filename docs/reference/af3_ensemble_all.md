@@ -12,6 +12,8 @@ Runs all the analysis programs on an ensemble, one after the other, with one com
 
 It is a bash script, for Linux and macOS. On Windows, run it in WSL. From another folder, give its path: `~/af3_ensemble_tools/af3_ensemble_all.sh models`.
 
+**It does not sort the output of AlphaFold 3.** Do that first, with [`af3_ensemble_sort.py`](af3_ensemble_sort.md#using-the-result), and make `models` a link to the selected models.
+
 ## What it does
 
 | Step | Program | Results |

@@ -6,7 +6,7 @@ This tutorial takes one ensemble through a whole analysis: measure it, reduce it
 
 ![The programs and the order in which they are used](images/method_workflow.png)
 
-*The whole analysis. Models are measured, the measurements guide the reduction, and the results are then looked up and compared.*
+*The whole analysis. The files of AlphaFold 3 are sorted, the models are measured, the measurements guide the reduction, and the results are then looked up and compared.*
 
 - [Before you start](#before-you-start)
 - [1. Add the hydrogens](#1-add-the-hydrogens)
@@ -21,7 +21,32 @@ This tutorial takes one ensemble through a whole analysis: measure it, reduce it
 
 ## Before you start
 
-[Install](installation.md) the programs, then put all the models in one folder, here `models/`:
+[Install](installation.md) the programs, then put all the models in one folder, here `models/`.
+
+**From the output of AlphaFold 3.** AlphaFold 3 writes each model in a folder of its own, `seed-1_sample-0/` and so on. [`af3_ensemble_sort.py`](reference/af3_ensemble_sort.md) gathers them, ranks them by their `ranking_score`, and gives them short names. With `tLRAT/` the output folder of the job:
+
+```
+python af3_ensemble_sort.py tLRAT/ --discard-ions
+ln -s tLRAT_models/selected models
+```
+
+```
+Job: tLRAT
+Reading the models ...
+1000 models, 100 seeds
+Without the ions: 1000 models, ions B, C, chains left A; pTM exact (chain_ptm), no ipTM
+
+1000 selected, 0 discarded (no cutoff given)
+Rank 1: seed 21 sample 3, ranking_score 0.878, selected
+```
+
+- This protein was predicted with two ions. `--discard-ions` removes them from the scores, which then describe the protein alone.
+- No cutoff is given, so all the models are selected. Cutoffs such as `--ptm 0.70` set the others aside, but they can also remove a rare conformation. Here they would: see [Selection](reference/af3_ensemble_sort.md#selection).
+- The files are copied in `tLRAT_models/`, and the originals are not changed. The second command makes `models` a link to the selected ones. Keep `tLRAT_models/` where it is.
+
+**If you have the models already**, put them in `models/` yourself.
+
+Either way, the folder looks like this:
 
 ```
 models/

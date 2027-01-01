@@ -11,6 +11,7 @@ Tools to describe, analyse, reduce and compare ensembles of AlphaFold 3 models o
 
 AlphaFold 3 can give hundreds of models of the same protein. Most are nearly identical, and a few are not. These programs
 
+- **sort** the files that AlphaFold 3 wrote: rank the models, give them short names, and set aside those below your cutoffs;
 - **measure** each model: hydrogen bonds, salt bridges, hydrophobic interactions, solvent exposure and backbone angles;
 - **reduce** the ensemble to the fewest models that still represent all of them;
 - **compare** two ensembles, or two groups of models within one;
@@ -41,7 +42,14 @@ cd af3_ensemble_tools
 pip install -r requirements.txt
 ```
 
-With the AlphaFold 3 models (`.cif`) in a folder named `models/`:
+Start from the output folder of an AlphaFold 3 job, here `af3_job/`. This copies its models under short names, in a folder named `models/`:
+
+```
+python af3_ensemble_sort.py af3_job/ -o sorted --discard-ions
+ln -s sorted/selected models
+```
+
+`--discard-ions` removes the ions from the scores; leave it out if the job has none. If your models (`.cif`) are already in one folder, name it `models/` and skip this step. Then:
 
 ```
 # measure (the hydrogen bonds need hydrogens, added by ChimeraX)
@@ -85,6 +93,7 @@ If your protein does not start at residue 1, add for example `--start 30` to the
 | Program | Purpose |
 |---|---|
 | [`af3_ensemble_all.sh`](docs/reference/af3_ensemble_all.md) | runs the others, one after the other |
+| [`af3_ensemble_sort.py`](docs/reference/af3_ensemble_sort.md) | ranks, renames and selects the models of an AlphaFold 3 job |
 | [`chimerax_addh_hbonds.py`](docs/reference/chimerax_addh_hbonds.md) | adds hydrogens with ChimeraX |
 | [`af3_ensemble_hbonds.py`](docs/reference/af3_ensemble_hbonds.md) | hydrogen bonds |
 | [`af3_ensemble_contacts.py`](docs/reference/af3_ensemble_contacts.md) | salt bridges and hydrophobic interactions |
