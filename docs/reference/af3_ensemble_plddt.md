@@ -41,13 +41,13 @@ Over the 1000 models:
 
 Residues whose mean or median pLDDT is below 50, to be given to the other programs:
   backbone (19)    --exclude A:30-37+201-211
-  sidechain (22)   --exclude A:30+32-34+36-39+196-197+199+201-211
+  sidechain (24)   --exclude A:30-39+196-197+199+201-211
 These numbers are those of --start 30: give it to the other programs too.
 ```
 
 **The ensemble.** Each model has one average. The first table gives their mean and median over the models.
 
-**The two proposals** can be copied as they are into the commands of `af3_ensemble_hbonds.py`, `af3_ensemble_contacts.py`, `af3_ensemble_asa.py`, `af3_ensemble_phipsi.py` and `af3_ensemble_all.sh`. Choose the first to leave out the parts that have no confident fold, and the second to also leave out residues of which only the side chain is uncertain. Isolated residues are listed. Gly has no side chain, so it is never in the second list, even in the middle of a disordered tail: here Gly31 and Gly35.
+**The two proposals** can be copied as they are into the commands of `af3_ensemble_hbonds.py`, `af3_ensemble_contacts.py`, `af3_ensemble_asa.py`, `af3_ensemble_phipsi.py` and `af3_ensemble_all.sh`. Choose the first to leave out the parts that have no confident fold, and the second to also leave out residues of which only the side chain is uncertain. Isolated residues are listed. Gly has no side chain, so the second list uses the pLDDT of its backbone.
 
 With `af3_ensemble_asa.py`, `--exclude` removes the residues **before** the calculation, so their neighbours become more exposed. Removing isolated residues from the middle of a fold opens holes in it. Use the backbone proposal there, or none.
 

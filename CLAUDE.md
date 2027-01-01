@@ -26,7 +26,7 @@ These were decided by the maintainer. Do not change a default without asking. De
 - Bonds to hydrogen must have their nuclear length (N–H about 1.01 Å). The programs state this requirement and **do not correct the lengths**.
 - Salt bridges: 4.0 Å. His counts only when the model has hydrogens on both of its ring nitrogens, or with `--his`.
 - Hydrophobic interactions: 5.0 Å.
-- pLDDT: `backbone` is N, CA, C; `sidechain` is all heavy atoms except N, CA, C, O (and OXT). Residues whose mean or median is below 50 are proposed for `--exclude`.
+- pLDDT: `backbone` is N, CA, C; `sidechain` is all heavy atoms except N, CA, C, O (and OXT). Residues whose mean or median is below 50 are proposed for `--exclude`; in the sidechain proposal, Gly is judged by its backbone.
 - The spread given with a median is always MAD_scaled (MAD × 1.4826), never the unscaled MAD. SD is with n − 1.
 - ASA: both raw and relative. A residue is exposed above 25% relative ASA.
 - `af3_ensemble_dedup.py --contacts`, with ASA results: a side-chain contact is ignored when at least one of its residues is exposed in every model.

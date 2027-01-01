@@ -15,7 +15,8 @@ used: ligands, ions and hydrogens are ignored. Each value is given for three set
   3. The ensemble: mean with SD (n - 1), and median with MAD_scaled, of both over the models. MAD_scaled is the median absolute
      deviation x 1.4826, which equals the SD when the values are normally distributed.
   4. Two lists of residues, ready to be given to --exclude of the other programs: those whose mean or median pLDDT of the backbone
-     is below 50, and the same for the side chain. These are proposals: the program itself leaves out nothing.
+     is below 50, and the same for the side chain, where Gly is judged by its backbone. These are proposals: the program itself
+     leaves out nothing.
 
 A pLDDT is the confidence of AlphaFold 3 in the position of an atom. It is not a measurement of its mobility.
 
@@ -104,7 +105,8 @@ def analyse(args):
 
     proposed = {}
     print(f"\nResidues whose mean or median pLDDT is below {LOW}, to be given to the other programs:")
-    for s, v in zip(("backbone", "sidechain"), each[1:]):
+    _, main, side = each
+    for s, v in (("backbone", main), ("sidechain", np.where(np.isnan(side[0]), main, side))):  # Gly has no side chain: its backbone decides
         low = np.where((v[0] < LOW) | (v[2] < LOW))[0]
         proposed[s] = ens.ranges(low) or None
         text = proposed[s] or ""

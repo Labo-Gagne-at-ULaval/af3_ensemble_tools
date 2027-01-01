@@ -121,7 +121,7 @@ The last program says how confident AlphaFold 3 is, and which residues you may w
 ```
 Residues whose mean or median pLDDT is below 50, to be given to the other programs:
   backbone (19)    --exclude A:30-37+201-211
-  sidechain (22)   --exclude A:30+32-34+36-39+196-197+199+201-211
+  sidechain (24)   --exclude A:30-39+196-197+199+201-211
 ```
 
 These are only proposals. To follow one, copy it into the commands of the other measurements. This tutorial leaves nothing out.

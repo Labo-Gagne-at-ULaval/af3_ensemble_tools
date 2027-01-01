@@ -188,7 +188,7 @@ The backbone O counts only in the first set. Ligands, ions and hydrogens are ign
 
 **Spread.** The mean is given with the SD (n − 1), and the median with MAD_scaled, the median absolute deviation × 1.4826. This factor makes it equal to the SD when the values are normally distributed. A few unusual models change the mean and the SD, but hardly the median and MAD_scaled.
 
-**Limits.** The dotted lines of the plots, at 90, 70 and 50, are those of the [AlphaFold Protein Structure Database](https://alphafold.ebi.ac.uk): very high confidence above 90, high from 70, low from 50, and very low below 50. Residues whose mean **or** median is below 50 are proposed for `--exclude`, once by the backbone and once by the side chain.
+**Limits.** The dotted lines of the plots, at 90, 70 and 50, are those of the [AlphaFold Protein Structure Database](https://alphafold.ebi.ac.uk): very high confidence above 90, high from 70, low from 50, and very low below 50. Residues whose mean **or** median is below 50 are proposed for `--exclude`, once by the backbone and once by the side chain. In the second proposal, Gly is judged by its backbone, so that it does not leave gaps in a disordered part.
 
 ## Frequencies and comparisons
 
