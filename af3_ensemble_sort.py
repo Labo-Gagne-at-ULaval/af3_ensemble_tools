@@ -9,7 +9,7 @@ pLDDT are put in one folder, the others in another. The files of AlphaFold 3 are
   3. A model is selected when it reaches all the cutoffs given. A score without a cutoff is not used, so without any cutoff all the
      models are selected. The ipTM cutoff is not applied to a model without ipTM (a single chain).
      A model with a ranking_score below 0 is always discarded, whatever the cutoffs: AlphaFold 3 found a clash in it (has_clash),
-     which takes 100 off its ranking_score.
+     which takes 100 off its ranking_score. The statistics, printed and on the plot, do not include the models with has_clash = 1.
   4. Each model is copied with its two .json files, under a new name. --naming chooses what it holds:
          scores  (default) rank, seed, sample and scores    tLRAT_0001_s021-03_rs88_ptm79_iptmNA_plddt84.cif
          seed    rank, seed and sample                      tLRAT_0001_s021-03.cif
@@ -261,7 +261,9 @@ def show_table(rows):
 
 
 def statistics(groups):
-    """Three tables, one line per group of models"""
+    """Three tables, one line per group of models, without those that have a clash: 100 is taken off their ranking_score"""
+    clashes = sum(m["has_clash"] == 1 for m in groups[0][1])
+    groups = [(g, [m for m in models if m["has_clash"] != 1]) for g, models in groups]
     def cell(v, kind):
         v = np.array([x for x in v if x is not None])
         if not len(v):
@@ -279,6 +281,8 @@ def statistics(groups):
         print()
         for r in rows:
             print(r[0].ljust(19) + "".join("    " + c.rjust(w) for c, w in zip(r[1:], wide[1:])))
+    if clashes:
+        print(f"\nThese statistics (all and discarded) do not include {clashes} {'model' if clashes == 1 else 'models'} with has_clash=1")
     print(f"\nscaled MAD: {MAD_SCALE} x the median absolute deviation, close to the SD when the values are normal; an SD much larger than it tells of outliers")
 
 

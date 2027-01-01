@@ -664,10 +664,10 @@ def scores(page):
     the plots of several jobs can be compared"""
     table, settings = page.read("models.csv"), page.report["settings"]
     groups = [(BLUE, "selected"), (ORANGE, "discarded")]
-    folder = np.array([t["folder"] for t in table])
+    folder, clash = np.array([t["folder"] for t in table]), np.array([float(t["has_clash"] or 0) == 1 for t in table])  # a clash: always discarded
     fig = page.figure(f"Scores of {page.n} models{', without the ions' if settings['discard_ions'] else ''}. A model is selected when it reaches all the cutoffs (dashed lines)"
-                      + (f"; the {page.report['n_negative_ranking_score']} with a ranking_score below 0 (clash) are always discarded" if page.report["n_negative_ranking_score"] else "")
-                      + f". MAD_scaled: median absolute deviation × {MAD_SCALE}.")
+                      + (f"; a ranking_score below 0 is always discarded ({page.report['n_negative_ranking_score']} here)" if page.report["n_negative_ranking_score"] else "")
+                      + (f". The discarded statistics do not include {clash.sum()} models with has_clash=1" if clash.any() else "") + f". MAD_scaled: median absolute deviation × {MAD_SCALE}.")
     axes = fig.subplots(1, 5, sharey=True)
     axes[0].set_ylim(0, page.n)
     for ax, (key, label) in zip(axes, [("ranking_score", "ranking_score"), ("ptm", "pTM"), ("iptm", "ipTM"), ("plddt", "pLDDT"), ("fraction_disordered", "fraction_disordered")]):
@@ -691,17 +691,19 @@ def scores(page):
         white = dict(facecolor="#FFFFFF", alpha=.85, edgecolor="none", pad=1)  # keeps the text readable over a high bar or a cutoff
         y = .985
         for colour, g in groups:
-            w = v[(folder == g) & ~np.isnan(v)]
-            if not len(w):
+            w = v[(folder == g) & ~np.isnan(v) & ~clash]
+            without = clash.sum() if g == "discarded" else 0
+            if not len(w) and not without:
                 continue
             places = 2 if key == "plddt" else 3
             sd = f" ± {w.std(ddof=1):.{places}f}" if len(w) > 1 else ""
             mad = f" ± {MAD_SCALE * np.median(abs(w - np.median(w))):.{places}f}" if len(w) > 1 else ""
             ax.plot(.035, y - .012, "s", color=colour, ms=6, transform=ax.transAxes, clip_on=False, zorder=6)
-            ax.text(.075, y, f"{g} ({len(w)})", transform=ax.transAxes, va="top", fontsize=8, weight="bold", bbox=white, zorder=5)
-            ax.text(.02, y - .03, f"Mean ± SD: {w.mean():.{places}f}{sd}\nMedian ± MAD_scaled:\n    {np.median(w):.{places}f}{mad}", transform=ax.transAxes, va="top", fontsize=8,
-                    linespacing=1.3, bbox=white, zorder=5)
-            y -= .13
+            ax.text(.075, y, f"{g} ({len(w) + without})", transform=ax.transAxes, va="top", fontsize=8, weight="bold", bbox=white, zorder=5)
+            lines = [f"Mean ± SD: {w.mean():.{places}f}{sd}", "Median ± MAD_scaled:", f"    {np.median(w):.{places}f}{mad}"] if len(w) else []
+            lines += [f"without {without} with has_clash=1"] if without else []
+            ax.text(.02, y - .03, "\n".join(lines), transform=ax.transAxes, va="top", fontsize=8, linespacing=1.3, bbox=white, zorder=5)
+            y -= .04 + .03 * len(lines)
         if out:  # a ranking_score goes from -100 to 1.5
             ax.text(.02, y, f"{out} outside the plot", transform=ax.transAxes, va="top", fontsize=8, style="italic", bbox=white, zorder=5)
     axes[0].set_ylabel("Models")
