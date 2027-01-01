@@ -5,7 +5,7 @@ title: "af3_ensemble_tools"
 abstract: "Tools to describe, reduce and compare ensembles of AlphaFold 3 models of a protein."
 authors:
   - family-names: "Gagné"
-    given-names: "Stéphane"
-    affiliation: "Université Laval"
+    given-names: "Stéphane M."
+    affiliation: "Université Laval, Québec, Canada"
 repository-code: "https://github.com/Labo-Gagne-at-ULaval/af3_ensemble_tools"
 license: MIT

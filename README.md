@@ -101,7 +101,13 @@ If your protein does not start at residue 1, add for example `--start 30` to the
 
 There is no paper yet. Please cite this repository:
 
-> Gagné, S. *af3_ensemble_tools*. Université Laval. https://github.com/Labo-Gagne-at-ULaval/af3_ensemble_tools
+> Stéphane M. Gagné, Université Laval, Québec, Canada. *af3_ensemble_tools*. https://github.com/Labo-Gagne-at-ULaval/af3_ensemble_tools
+
+## Credits
+
+- **Project management, design:** Stéphane M. Gagné
+- **Coding:** mainly Claude, with minor contributions by Stéphane M. Gagné
+- **Testing:** Stéphane M. Gagné, Sarah Roy and Claude
 
 ## Licence
 
