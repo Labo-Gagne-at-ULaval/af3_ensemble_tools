@@ -17,6 +17,7 @@ CLASSES = [(90, 101, STABLE, "in 90% of the models or more"), (10, 90, VARIABLE,
 FIRST, SECOND = BLACK, ORANGE  # the two ensembles of a comparison
 PER_ROW = 100     # residues in one row of a plot along the sequence, unless that takes more than 4 rows
 MODELS = "Models (%)"
+MAD_SCALE = 1.4826  # makes the median absolute deviation equal to the SD when the values are normal
 ONE = {"ALA": "A", "ARG": "R", "ASN": "N", "ASP": "D", "CYS": "C", "GLU": "E", "GLN": "Q", "GLY": "G", "HIS": "H", "ILE": "I", "LEU": "L",
        "LYS": "K", "MET": "M", "PHE": "F", "PRO": "P", "SER": "S", "THR": "T", "TRP": "W", "TYR": "Y", "VAL": "V", "MSE": "M"}
 PLOTS = {"af3_ensemble_sort": ["scores"],
@@ -659,12 +660,16 @@ def hydrophobic(page, ends, text):
 
 # ---------------------------------------------------------------- sorted models
 def scores(page):
-    """Each score in its own plot, from 0 to 1 with bins of 0.01 (pLDDT: 0 to 100, bins of 1)"""
+    """Each score in its own plot, from 0 to 1 with bins of 0.01 (pLDDT: 0 to 100, bins of 1), and up to the number of models, so that
+    the plots of several jobs can be compared"""
     table, settings = page.read("models.csv"), page.report["settings"]
     groups = [(BLUE, "selected"), (ORANGE, "discarded")]
-    folder = np.array([t["folder"] for t in table])
-    fig = page.figure(f"Scores of {page.n} models{', without the ions' if settings['discard_ions'] else ''}. A model is selected when it reaches all the cutoffs (dashed lines).")
+    folder, clash = np.array([t["folder"] for t in table]), np.array([float(t["has_clash"] or 0) == 1 for t in table])  # a clash: always discarded
+    fig = page.figure(f"Scores of {page.n} models{', without the ions' if settings['discard_ions'] else ''}. A model is selected when it reaches all the cutoffs (dashed lines)"
+                      + (f"; a ranking_score below 0 is always discarded ({page.report['n_negative_ranking_score']} here)" if page.report["n_negative_ranking_score"] else "")
+                      + (f". The discarded statistics do not include {clash.sum()} models with has_clash=1" if clash.any() else "") + f". MAD_scaled: median absolute deviation × {MAD_SCALE}.")
     axes = fig.subplots(1, 5, sharey=True)
+    axes[0].set_ylim(0, page.n)
     for ax, (key, label) in zip(axes, [("ranking_score", "ranking_score"), ("ptm", "pTM"), ("iptm", "ipTM"), ("plddt", "pLDDT"), ("fraction_disordered", "fraction_disordered")]):
         top = 100 if key == "plddt" else 1
         v = np.array([float(t[key] or "nan") for t in table])
@@ -683,8 +688,24 @@ def scores(page):
                 ax.axvline(cut, color=BLACK, lw=1.2, ls=(0, (4, 2)))
             ax.set_title(f"cutoff {cut:g}" + ("" if inside else " (outside the plot)"))
         out = int(((known < 0) | (known > top)).sum())
+        white = dict(facecolor="#FFFFFF", alpha=.85, edgecolor="none", pad=1)  # keeps the text readable over a high bar or a cutoff
+        y = .985
+        for colour, g in groups:
+            w = v[(folder == g) & ~np.isnan(v) & ~clash]
+            without = clash.sum() if g == "discarded" else 0
+            if not len(w) and not without:
+                continue
+            places = 2 if key == "plddt" else 3
+            sd = f" ± {w.std(ddof=1):.{places}f}" if len(w) > 1 else ""
+            mad = f" ± {MAD_SCALE * np.median(abs(w - np.median(w))):.{places}f}" if len(w) > 1 else ""
+            ax.plot(.035, y - .012, "s", color=colour, ms=6, transform=ax.transAxes, clip_on=False, zorder=6)
+            ax.text(.075, y, f"{g} ({len(w) + without})", transform=ax.transAxes, va="top", fontsize=8, weight="bold", bbox=white, zorder=5)
+            lines = [f"Mean ± SD: {w.mean():.{places}f}{sd}", "Median ± MAD_scaled:", f"    {np.median(w):.{places}f}{mad}"] if len(w) else []
+            lines += [f"without {without} with has_clash=1"] if without else []
+            ax.text(.02, y - .03, "\n".join(lines), transform=ax.transAxes, va="top", fontsize=8, linespacing=1.3, bbox=white, zorder=5)
+            y -= .04 + .03 * len(lines)
         if out:  # a ranking_score goes from -100 to 1.5
-            ax.text(.02, .98, f"{out} outside\nthe plot", transform=ax.transAxes, ha="left", va="top", fontsize=9)
+            ax.text(.02, y, f"{out} outside the plot", transform=ax.transAxes, va="top", fontsize=8, style="italic", bbox=white, zorder=5)
     axes[0].set_ylabel("Models")
     legend(fig, axes[0], [patch(c, f"{g} ({(folder == g).sum()})") for c, g in groups])
     page.save(fig, "scores")
