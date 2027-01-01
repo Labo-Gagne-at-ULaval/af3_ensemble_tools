@@ -39,6 +39,8 @@ models/
 
 **Options that come back.** `--start 30` and `--png` are in most commands below. A [configuration file](configuration.md) in the folder where you work can hold them instead. The commands are written in full here.
 
+**All at once.** [`af3_ensemble_all.sh`](reference/af3_ensemble_all.md) runs steps 1 and 2 with one command, and steps 4 to 6 too with `--reduce`. Do them one by one the first time, to see what each gives, and to choose the threshold in step 3.
+
 The commands below are written as if the programs were in the current folder.
 
 ## 1. Add the hydrogens

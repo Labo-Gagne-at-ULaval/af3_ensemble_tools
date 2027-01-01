@@ -51,6 +51,12 @@ python af3_ensemble_dedup.py models/ --keep-interactions results_full -o reduced
 python af3_ensemble_query.py 47 results_full
 ```
 
+Or all of it with one command, which also measures the reduced ensemble and compares the two:
+
+```
+./af3_ensemble_all.sh models --png --reduce
+```
+
 If you add the hydrogens with another program than ChimeraX, **the bonds to hydrogen must have their nuclear length (N–H about 1.01 Å)**: see [Hydrogens](docs/methods.md#hydrogens).
 
 If your protein does not start at residue 1, add for example `--start 30` to the commands that read the models. To set such options once for a whole folder, use a [configuration file](docs/configuration.md). `--help` lists the options of each program.
@@ -70,6 +76,7 @@ If your protein does not start at residue 1, add for example `--start 30` to the
 
 | Program | Purpose |
 |---|---|
+| [`af3_ensemble_all.sh`](docs/reference/af3_ensemble_all.md) | runs the others, one after the other |
 | [`chimerax_addh_hbonds.py`](docs/reference/chimerax_addh_hbonds.md) | adds hydrogens with ChimeraX |
 | [`af3_ensemble_hbonds.py`](docs/reference/af3_ensemble_hbonds.md) | hydrogen bonds |
 | [`af3_ensemble_contacts.py`](docs/reference/af3_ensemble_contacts.md) | salt bridges and hydrophobic interactions |
