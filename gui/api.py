@@ -1,7 +1,7 @@
 """
 The Python side of the graphical interface. The page (page.template) runs it in the browser, beside the unchanged scripts, and calls:
-  scan(slot)                what result folders were chosen for ensemble A or B
-  load(slot, folders, ...)  reads them
+  load(slot, folders, ...)  reads the results of one ensemble; slot is its identifier in the page
+  rename, unload            changes its name, or forgets it
   ask(question)             the same tables as af3_ensemble_query.py, as data
   figure, table_csv, models_txt, pymol   the files to save
 Everything is computed by the functions of af3_ensemble_query.py, so the numbers are those of the command line.
@@ -41,34 +41,12 @@ def call(name, text):
 
 def wording(text):
     """The messages of the command line, in the words of the page"""
-    text = text.replace(ROOT + "/", "").replace("--pymol, --chimerax: ", "").replace("--split: ", "").replace("--start: ", "").replace("--start gives", "The first residue number gives")
+    text = re.sub(re.escape(ROOT) + "/[^/]+/", "", text).replace("--pymol, --chimerax: ", "").replace("--split: ", "").replace("--start: ", "").replace("--start gives", "The first residue number gives")
     text = text.replace("If the numbering of the results is not yours, --offset or --start changes it.", "If the numbering of the results is not yours, change it under Residue numbers.")
     return text.replace("--min 0 shows all", "set the minimum to 0 to see all")
 
 
 # ---------------------------------------------------------------- the results
-def scan(slot):
-    """{program: folders} among the chosen files"""
-    top, found = f"{ROOT}/{slot}", {}
-    compared = 0
-    for d, _, files in os.walk(top):
-        if "report.json" in files:
-            try:
-                with open(os.path.join(d, "report.json")) as fh:
-                    report = json.load(fh)
-                program, kind = report.get("program"), report.get("kind")
-            except (OSError, ValueError, AttributeError):
-                continue
-            if program in Q.PROGRAMS and kind == "ensemble":
-                found.setdefault(program, []).append({"folder": d, "label": os.path.relpath(d, top), "models": report.get("n_models")})
-            compared += program in Q.PROGRAMS and kind != "ensemble"
-    if not found:
-        raise Problem("This folder holds " + ("only comparisons of two ensembles, not the results of one." if compared else
-                      "no results of af3_ensemble_hbonds.py, af3_ensemble_contacts.py, af3_ensemble_asa.py or af3_ensemble_phipsi.py.")
-                      + " Choose the folder that contains their output folders.")
-    return [{"program": p, "name": Q.PROGRAMS[p], "folders": sorted(found[p], key=lambda v: v["label"])} for p in Q.PROGRAMS if p in found]
-
-
 def options(q):
     return argparse.Namespace(**{**DEFAULTS, **{k: v for k, v in q.items() if v is not None}})
 
@@ -81,10 +59,18 @@ def load(slot, folders, label, start=None, offset=0):
         notes = [t.replace(old, label) for t in notes]
     r.text = label
     RESULTS[slot] = r
+    if folders[0].startswith(ROOT + "/"):  # all is in memory now
+        shutil.rmtree(f"{ROOT}/{slot}", ignore_errors=True)
     return {"models": len(r.models), "seeds": len({s or m for m, s in r.seed.items()}), "notes": notes, "chains": r.chains,
             "residues": [{"id": f"{c}:{n}", "chain": c, "number": n, "name": name, "plddt": r.plddt.get((c, n))} for (c, n), name in r.res.items()],
             "settings": [{"name": Q.PROGRAMS[p], "folder": os.path.relpath(v.folder, f"{ROOT}/{slot}"), "models": len(v.models),
                           "settings": ", ".join(f"{k.replace('_', ' ')} {x}" for k, x in v.settings.items() if x is not None)} for p, v in r.parts.items()]}
+
+
+def rename(slot, label):
+    if slot in RESULTS:
+        RESULTS[slot].text = label
+        ASKED.clear()
 
 
 def unload(slot):
@@ -319,4 +305,4 @@ def pymol(q, models):
     return {"file": packed(s["stem"] + ".pml", "\n".join(lines).encode()), "models": [t.strip() for t in said.getvalue().splitlines() if t.strip()]}
 
 
-CALLS = dict(scan=scan, load=load, unload=unload, ask=ask, strip=strip, figure=figure, table_csv=table_csv, models_txt=models_txt, pymol=pymol)
+CALLS = dict(load=load, rename=rename, unload=unload, ask=ask, strip=strip, figure=figure, table_csv=table_csv, models_txt=models_txt, pymol=pymol)
