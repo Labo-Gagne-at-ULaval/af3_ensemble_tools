@@ -66,7 +66,7 @@ What a single run does is given on the command line only: the models, `--compare
 
 Each plot format is an option of its own. With `png = true` in the file, `--svg` writes both formats, and `--svg --nopng` only SVG.
 
-`af3_ensemble_all.sh` has no section: the programs that it starts each read their own.
+`af3_ensemble_all.sh` has no section: the programs that it starts each read their own. There, `out` gives the name of a folder inside `results_full/`: see [Names of the folders](reference/af3_ensemble_all.md#names-of-the-folders).
 
 ## What is not used
 

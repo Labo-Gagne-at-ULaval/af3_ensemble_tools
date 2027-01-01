@@ -72,7 +72,21 @@ salt-cutoff = 4.0
 eps = 0.3
 ```
 
-The output folders are the exception: an `out` in the configuration file is not used here.
+### Names of the folders
+
+An `out` in the section of a program gives the name of its folder, instead of `hbonds`, `contacts`, `asa`, `phipsi` and `plddt`:
+
+```toml
+[hbonds]
+out = "hbonds_out"
+
+[dedup]
+out = "dedup_out"
+```
+
+The hydrogen bonds then go in `results_full/hbonds_out/`, and with `--reduce` also in `results_reduced/hbonds_out/` and `compare/hbonds_out/`. The `out` of `[dedup]` is used instead of `reduced`. Only the last part of a path is used: `out = "results_full/hbonds"` is the same as `out = "hbonds"` here. The names `results_full`, `results_reduced` and `compare` do not change; `-o` says where they are.
+
+With `hbonds` in `[contacts]`, the program also says which salt bridges are hydrogen bonds. Whatever the folder written there, this script uses the hydrogen bonds that it has just measured, except with `--nohbonds`.
 
 ## Printed summary
 
@@ -98,3 +112,5 @@ The script stops before doing anything, and lists them. Then add
 - `--overwrite` after changing an option. Everything is done again, except the hydrogens.
 
 With `--resume`, when a result was missing and is made again, the results of the reduced ensemble and the comparisons that depend on it are made again too. An existing `reduced/` is never replaced, and a note says so if it was made before some of the measurements.
+
+**If you change an `out` after a run**, the script stops and lists the results that are there under the former name, because two results of the same kind in `results_full/` would stop the reduction and the query program. To keep them, rename their folders as shown, and add `--resume`.
