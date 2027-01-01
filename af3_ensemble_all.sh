@@ -44,6 +44,8 @@ Given to the programs that have them
   --noconfig          do not read af3_ensemble.toml
 
 The other options, such as the cutoffs, go in the configuration file, af3_ensemble.toml, in the current folder: every program reads it.
+There, the out of a program is the name of its folder in results_full/, results_reduced/ and compare/, instead of hbonds, contacts, ...,
+and that of [dedup] is used instead of reduced. Only the last part of a path is used.
 A measurement that fails does not prevent the others, but the reduction needs them all.
 The Python used is the first of $PYTHON, python and python3 that has numpy, scipy and matplotlib.
 
@@ -105,7 +107,7 @@ case $hydrogens in -*) hydrogens=./$hydrogens ;; esac
 while [ "${base%/}" != "$base" ] && [ "$base" != / ]; do base=${base%/}; done
 case $base in .) base="" ;; /) ;; -*) base=./$base/ ;; *) base=$base/ ;; esac
 
-full=${base}results_full reduced=${base}reduced results_reduced=${base}results_reduced compare=${base}compare
+full=${base}results_full results_reduced=${base}results_reduced compare=${base}compare
 kinds=(contacts asa phipsi plddt)
 [ -z "$hbonds" ] || kinds=(hbonds "${kinds[@]}")
 
@@ -116,14 +118,59 @@ for p in "$PYTHON" python python3; do
 done
 [ -n "$python" ] || stop "no Python with numpy, scipy and matplotlib was found. Activate the environment where they are installed, or: pip install -r $here/requirements.txt"
 
+# the names of the output folders, and whether the contacts use the hydrogen bonds: from the configuration file, which is also checked
+settings=$("$python" -c '
+import os, sys
+sys.path.insert(0, sys.argv[1])
+from af3_ensemble_config import NAME, read
+given = sys.argv[2] if len(sys.argv) > 2 else ""
+path = given[len("--config="):] or NAME
+data = read(path) if given != "--noconfig" and (given or os.path.lexists(path)) else {}
+section = lambda s: data[s] if isinstance(data.get(s), dict) else {}
+names = {}
+for s, default in dict(hbonds="hbonds", contacts="contacts", asa="asa", phipsi="phipsi", plddt="plddt", dedup="reduced").items():
+    out = section(s).get("out", default)
+    name = os.path.basename(out.rstrip("/")) if isinstance(out, str) else ""
+    if name in ("", ".", "..") or "\n" in name:
+        sys.exit(f"{path}, [{s}]: out must be the name of a folder, between quotes, not {out!r}")
+    if name in names.values() or s == "dedup" and name in ("results_full", "results_reduced", "compare"):
+        sys.exit(f"{path}, [{s}]: out = {name!r} is already the name of another folder of results")
+    names[s] = name
+    print(f"{s}={name}")
+print("use_hbonds=" + ("1" if section("contacts").get("hbonds") else ""))
+' "$here" ${config[@]+"${config[@]}"}) || exit 2
+while IFS= read -r line; do printf -v "name_${line%%=*}" '%s' "${line#*=}"; done <<< "$settings"
+reduced=$base$name_dedup
+
 finished() { [ -f "$1/report.json" ]; }         # the programs write it last
+
+named() { local v=name_$1; printf '%s' "${!v}"; }   # KIND: the name of its folder
+
+# a second result of the same kind, under another name, would stop the reduction and the query program
+twice=()
+for top in "$full" ${reduce:+"$results_reduced"}; do
+    for k in "${kinds[@]}"; do
+        for f in "$top"/*/report.json; do
+            d=${f%/report.json}
+            if [ -f "$f" ] && [ "${d##*/}" != "$(named "$k")" ] && grep -q "\"program\": *\"af3_ensemble_$k\"" "$f"; then
+                twice+=("$(printf '%q  ->  %q' "$d" "$top/$(named "$k")")")
+            fi
+        done
+    done
+done
+if [ ${#twice[@]} -gt 0 ]; then
+    echo "There are results of an earlier run under other names than those asked now:" >&2
+    printf '  %s\n' "${twice[@]}" >&2
+    stop "rename them as shown (mv) and add --resume to keep them, or delete them, or use -o to write elsewhere"
+fi
 
 if [ -z "$resume$overwrite" ]; then
     there=()
     for k in "${kinds[@]}"; do
-        folders=("$full/$k")
-        [ -z "$reduce" ] || folders+=("$results_reduced/$k")
-        [ -z "$reduce" ] || [ "$k" = plddt ] || folders+=("$compare/$k")
+        n=$(named "$k")
+        folders=("$full/$n")
+        [ -z "$reduce" ] || folders+=("$results_reduced/$n")
+        [ -z "$reduce" ] || [ "$k" = plddt ] || folders+=("$compare/$n")
         for f in "${folders[@]}"; do ! finished "$f" || there+=("$f"); done
     done
     [ -z "$reduce" ] || ! finished "$reduced" || there+=("$reduced")
@@ -171,16 +218,19 @@ step() {    # NAME FOLDER AGAIN PROGRAM ARGUMENTS...: the same, unless the resul
 }
 
 measure() { # NAME FOLDER AGAIN ARGUMENTS...: the five measurements. fresh_KIND tells which ones were made now
-    local name=$1 folder=$2 again=$3 k input without
+    local name=$1 folder=$2 again=$3 k input without also
     shift 3
     for k in "${kinds[@]}"; do
         input=$models without=(${exclude[@]+"${exclude[@]}"})
+        also=()
+        # the hbonds of [contacts] says that they are wanted; those to use are the ones measured here, which hold the reduced ensemble too
+        [ "$k" != contacts ] || [ -z "$hbonds" ] || [ -z "$name_use_hbonds" ] || also=(--hbonds "$full/$name_hbonds")
         [ "$k" != plddt ] || without=()         # it has no --exclude: it proposes what to give to the others
         if [ "$k" = hbonds ]; then
             [ -n "$with_h" ] || { outcome+=("FAILED  $name: hbonds, as there are no hydrogens"); failed=$((failed + 1)); continue; }
             input=$with_h
         fi
-        step "$name: $k" "$folder/$k" "$again" "af3_ensemble_$k.py" "$input" "$@" \
+        step "$name: $k" "$folder/$(named "$k")" "$again" "af3_ensemble_$k.py" "$input" "$@" ${also[@]+"${also[@]}"} \
             ${numbering[@]+"${numbering[@]}"} ${without[@]+"${without[@]}"}
         [ -z "$did" ] || eval "fresh_$k=1"
     done
@@ -210,7 +260,7 @@ with_h=$hydrogens
 if [ -n "$hbonds" ] && [ -z "$hydrogens" ]; then
     with_h=${models}_H
     # not needed when --resume finds all the hydrogen bonds
-    if [ -z "$resume" ] || ! finished "$full/hbonds" || { [ -n "$reduce" ] && ! { finished "$reduced" && finished "$results_reduced/hbonds"; }; }; then
+    if [ -z "$resume" ] || ! finished "$full/$name_hbonds" || { [ -n "$reduce" ] && ! { finished "$reduced" && finished "$results_reduced/$name_hbonds"; }; }; then
         run "hydrogens" chimerax_addh_hbonds.py "$models" "$with_h" ${config[@]+"${config[@]}"} || with_h=""
     fi
 fi
@@ -238,8 +288,9 @@ measure "reduced ensemble" "$results_reduced" "$again" --only "$reduced/models"
 
 for k in "${kinds[@]}"; do
     [ "$k" != plddt ] || continue               # it has no --compare
-    if [ -z "$dry" ] && ! finished "$results_reduced/$k"; then continue; fi     # it has just failed
+    n=$(named "$k")
+    if [ -z "$dry" ] && ! finished "$results_reduced/$n"; then continue; fi     # it has just failed
     a=full_$k b=fresh_$k
-    step "comparison: $k" "$compare/$k" "${!a}${!b}" "af3_ensemble_$k.py" --compare "$full/$k" "$results_reduced/$k" --names full reduced
+    step "comparison: $k" "$compare/$n" "${!a}${!b}" "af3_ensemble_$k.py" --compare "$full/$n" "$results_reduced/$n" --names full reduced
 done
 finish "$advice"
