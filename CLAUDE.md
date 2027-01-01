@@ -78,4 +78,4 @@ Look at the plots that changed, not only at the exit status. Compare the `.csv` 
 - For a structural biologist who can use a terminal but does not know the programs. Plain words, short sentences.
 - The README stays short: an overview, a few figures, and links. Details go in `docs/`.
 - Show example commands, files, plots and printed output, and explain them. The examples use the tLRAT ensemble with `--start 30`.
-- Author: Stéphane Gagné, Université Laval. There is no paper yet, so cite only this repository.
+- Author: Stéphane M. Gagné, Université Laval, Québec, Canada. The credits are in the README. There is no paper yet, so cite only this repository.
