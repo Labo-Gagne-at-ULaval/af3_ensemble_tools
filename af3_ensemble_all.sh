@@ -1,0 +1,241 @@
+#!/usr/bin/env bash
+# Runs all the analysis programs on an ensemble of AlphaFold 3 models. --help explains it.
+# It only starts the other programs, which must be in the same folder. Written for bash 3.2 or later, which macOS has.
+
+usage() {
+    cat <<'END'
+usage: af3_ensemble_all.sh MODELS [options]
+
+Runs all the analysis programs on an ensemble of AlphaFold 3 models, one after the other:
+
+  1. chimerax_addh_hbonds.py     adds the hydrogens, in MODELS_H/ (models that already have them are skipped)
+  2. af3_ensemble_hbonds.py      hydrogen bonds                            results_full/hbonds/
+  3. af3_ensemble_contacts.py    salt bridges, hydrophobic interactions    results_full/contacts/
+  4. af3_ensemble_asa.py         solvent accessible surface area           results_full/asa/
+  5. af3_ensemble_phipsi.py      backbone angles                           results_full/phipsi/
+
+and, with --reduce:
+
+  6. af3_ensemble_dedup.py       reduces the ensemble, without losing any measured interaction    reduced/
+  7. the four measurements on the reduced ensemble                         results_reduced/
+  8. the comparison of the full and reduced ensembles                      compare/
+
+MODELS is the folder that holds the models (.cif).
+
+What to do
+  --reduce            also do steps 6 to 8
+  --nohbonds          leave out the hydrogens and the hydrogen bonds; ChimeraX is then not needed
+  --hydrogens FOLDER  the models with hydrogens are already in this folder: do not start ChimeraX
+  -o, --out FOLDER    folder in which results_full/, reduced/, ... are written (default: the current one)
+  --resume            keep the results that are already there, and do only what is missing
+  --overwrite         replace the results that are already there
+  --dry-run           only show the commands
+
+Given to the programs that have them
+  --start N           number of the first residue, e.g. 30, or A:30,B:3
+  --offset N          instead of --start: added to all residue numbers
+  --exclude RANGES    residues left out of the measurements, e.g. A:194-211
+  --title TEXT        title on top of the plots
+  --png --svg --pdf   write the plots in this format. Without them, only the reduction has plots
+  --nopng --nosvg --nopdf  do not, when the configuration file asks for it
+  --threads N         number of processes
+  --config FILE       use this configuration file instead of af3_ensemble.toml
+  --noconfig          do not read af3_ensemble.toml
+
+The other options, such as the cutoffs, go in the configuration file, af3_ensemble.toml, in the current folder: every program reads it.
+A measurement that fails does not prevent the others, but the reduction needs them all.
+The Python used is the first of $PYTHON, python and python3 that has numpy, scipy and matplotlib.
+
+Examples
+  af3_ensemble_all.sh models --start 30 --png
+  af3_ensemble_all.sh models --start 30 --png --reduce --resume
+  af3_ensemble_all.sh models --nohbonds -o tLRAT
+END
+}
+
+stop() { echo "af3_ensemble_all.sh: $*" >&2; exit 2; }
+
+here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd) || exit 2
+shown=$here/                                    # the folder of the programs, in the commands that are printed
+[ "$here" != "$(pwd -P)" ] && [ "$here" != "$PWD" ] || shown=""
+models="" hydrogens="" base="." reduce="" hbonds=1 resume="" overwrite="" dry="" numbered=""
+config=() common=() numbering=() exclude=()     # what is given to the programs, by which ones take it
+
+while [ $# -gt 0 ]; do
+    case $1 in --?*=*) option=${1%%=*}; value=${1#*=}; shift; set -- "$option" "$value" "$@"; joined=1 ;; *) joined="" ;; esac
+    case $1 in
+        -o|--out|--hydrogens|--start|--offset|--exclude|--title|--threads|--config) [ $# -ge 2 ] || stop "$1 needs a value" ;;
+        -*) [ -z "$joined" ] || stop "$1 takes no value, or does not exist; see --help" ;;
+    esac
+    case $1 in
+        -h|--help) usage; exit 0 ;;
+        -o|--out) base=$2; shift ;;
+        --hydrogens) hydrogens=$2; shift ;;
+        --start|--offset) [ -z "$numbered" ] || stop "give --start or --offset once, not both"
+                          numbered=1; numbering=("$1=$2"); shift ;;     # with =, as the value can begin with -
+        --exclude) exclude=("$1=$2"); shift ;;
+        --title|--threads) common+=("$1=$2"); shift ;;
+        --config) config=("$1=$2"); shift ;;
+        --noconfig) config=("$1") ;;
+        --png|--svg|--pdf|--nopng|--nosvg|--nopdf) common+=("$1") ;;
+        --reduce) reduce=1 ;;
+        --nohbonds) hbonds="" ;;
+        --resume) resume=1 ;;
+        --overwrite) overwrite=1 ;;
+        --dry-run) dry=1 ;;
+        -*) stop "there is no option $1; see --help" ;;
+        *) [ -z "$models" ] || stop "give one folder of models only ($models, $1)"
+           models=$1 ;;
+    esac
+    shift
+done
+
+[ -n "$models" ] || { usage >&2; exit 2; }
+[ -d "$models" ] || stop "$models is not a folder"
+[ -z "$resume" ] || [ -z "$overwrite" ] || stop "give --resume or --overwrite, not both"
+[ -z "$hydrogens" ] || [ -n "$hbonds" ] || stop "give --hydrogens or --nohbonds, not both"
+[ -z "$hydrogens" ] || [ -d "$hydrogens" ] || stop "$hydrogens is not a folder"
+[ -n "$base" ] || stop "--out needs the name of a folder"
+
+case $models in *[!/]*) while [ "${models%/}" != "$models" ]; do models=${models%/}; done ;; esac
+case ${models##*/} in .|..) models=$(cd "$models" && pwd) ;; esac
+case $models in -*) models=./$models ;; esac    # not an option of the programs
+case $hydrogens in -*) hydrogens=./$hydrogens ;; esac
+while [ "${base%/}" != "$base" ] && [ "$base" != / ]; do base=${base%/}; done
+case $base in .) base="" ;; /) ;; -*) base=./$base/ ;; *) base=$base/ ;; esac
+
+full=${base}results_full reduced=${base}reduced results_reduced=${base}results_reduced compare=${base}compare
+kinds=(contacts asa phipsi)
+[ -z "$hbonds" ] || kinds=(hbonds "${kinds[@]}")
+
+# ---------------------------------------------------------------- before any work
+python=""
+for p in "$PYTHON" python python3; do
+    if [ -n "$p" ] && "$p" -c 'import numpy, scipy, matplotlib' >/dev/null 2>&1; then python=$p; break; fi
+done
+[ -n "$python" ] || stop "no Python with numpy, scipy and matplotlib was found. Activate the environment where they are installed, or: pip install -r $here/requirements.txt"
+
+finished() { [ -f "$1/report.json" ]; }         # the programs write it last
+
+if [ -z "$resume$overwrite" ]; then
+    there=()
+    for k in "${kinds[@]}"; do
+        folders=("$full/$k")
+        [ -z "$reduce" ] || folders+=("$results_reduced/$k" "$compare/$k")
+        for f in "${folders[@]}"; do ! finished "$f" || there+=("$f"); done
+    done
+    [ -z "$reduce" ] || ! finished "$reduced" || there+=("$reduced")
+    if [ ${#there[@]} -gt 0 ]; then
+        echo "There are already results in:" >&2
+        printf '  %s\n' "${there[@]}" >&2
+        stop "add --resume to keep them and do only what is missing, --overwrite to replace them, or -o to write elsewhere"
+    fi
+fi
+
+# ---------------------------------------------------------------- the steps
+outcome=() failed=0
+trap 'echo; echo "Stopped. The same command with --resume continues."; exit 130' INT
+
+run() {     # NAME PROGRAM ARGUMENTS...: starts a program, and notes how it ended
+    local name=$1 program=$2 begin=$SECONDS status
+    shift 2
+    echo
+    echo "=== $name"
+    printf '%q' "$python"; printf ' %q' "$shown$program" "$@"; echo
+    [ -z "$dry" ] || return 0
+    "$python" "$here/$program" "$@"
+    status=$?
+    if [ $status -eq 0 ]; then
+        outcome+=("done    $name ($((SECONDS - begin)) s)")
+    else
+        outcome+=("FAILED  $name"); failed=$((failed + 1))
+    fi
+    return $status
+}
+
+step() {    # NAME FOLDER AGAIN PROGRAM ARGUMENTS...: the same, unless the results are in FOLDER. AGAIN: they are out of date
+    local name=$1 folder=$2 again=$3 program=$4 replace=()
+    shift 4
+    did=""
+    if finished "$folder"; then
+        if [ -n "$resume" ] && [ -z "$again" ]; then
+            outcome+=("kept    $name, already in $folder/")
+            return 0
+        fi
+        replace=(--overwrite)
+    fi
+    did=1
+    run "$name" "$program" "$@" -o "$folder" ${replace[@]+"${replace[@]}"} ${config[@]+"${config[@]}"} ${common[@]+"${common[@]}"}
+}
+
+measure() { # NAME FOLDER AGAIN ARGUMENTS...: the four measurements. fresh_KIND tells which ones were made now
+    local name=$1 folder=$2 again=$3 k input
+    shift 3
+    for k in "${kinds[@]}"; do
+        input=$models
+        if [ "$k" = hbonds ]; then
+            [ -n "$with_h" ] || { outcome+=("FAILED  $name: hbonds, as there are no hydrogens"); failed=$((failed + 1)); continue; }
+            input=$with_h
+        fi
+        step "$name: $k" "$folder/$k" "$again" "af3_ensemble_$k.py" "$input" "$@" \
+            ${numbering[@]+"${numbering[@]}"} ${exclude[@]+"${exclude[@]}"}
+        [ -z "$did" ] || eval "fresh_$k=1"
+    done
+}
+
+finish() {
+    echo
+    if [ -n "$dry" ]; then echo "Nothing was run (--dry-run)."; exit 0; fi
+    echo "=== Summary ($((SECONDS / 60)) min $((SECONDS % 60)) s)"
+    printf '  %s\n' "${outcome[@]}"
+    if [ $failed -gt 0 ]; then
+        echo
+        echo "$1"
+        exit 1
+    fi
+    echo
+    echo "Next, for example:"
+    if [ -n "$reduce" ]; then
+        printf '  %q %q %q %q\n' "$python" "${shown}af3_ensemble_query.py" "$full" "$results_reduced"
+    else
+        printf '  %q %q %q\n' "$python" "${shown}af3_ensemble_query.py" "$full"
+    fi
+    exit 0
+}
+
+with_h=$hydrogens
+if [ -n "$hbonds" ] && [ -z "$hydrogens" ]; then
+    with_h=${models}_H
+    # not needed when --resume finds all the hydrogen bonds
+    if [ -z "$resume" ] || ! finished "$full/hbonds" || { [ -n "$reduce" ] && ! { finished "$reduced" && finished "$results_reduced/hbonds"; }; }; then
+        run "hydrogens" chimerax_addh_hbonds.py "$models" "$with_h" ${config[@]+"${config[@]}"} || with_h=""
+    fi
+fi
+
+measure "full ensemble" "$full" ""
+advice="See the messages of what failed, above. Then the same command with --resume does only what is missing."
+[ -n "$with_h" ] || [ -z "$hbonds" ] || advice="$advice
+Without ChimeraX: --nohbonds leaves out the hydrogen bonds, and --hydrogens FOLDER uses hydrogens added by another program."
+[ -n "$reduce" ] || finish "$advice"
+[ $failed -eq 0 ] || finish "The ensemble was not reduced, as this uses the measurements. $advice"
+
+for k in contacts asa hbonds; do
+    v=fresh_$k
+    if [ -n "$resume" ] && finished "$reduced" && [ -n "${!v}" ]; then
+        outcome+=("note    $reduced/ was made before the $k of the full ensemble, and so without them. --overwrite makes it again")
+    fi
+done
+step "reduction" "$reduced" "" af3_ensemble_dedup.py "$models" --keep-interactions "$full" ${numbering[@]+"${numbering[@]}"} \
+    || finish "The reduced ensemble was not measured. $advice"
+again=$did
+
+full_hbonds=$fresh_hbonds full_contacts=$fresh_contacts full_asa=$fresh_asa full_phipsi=$fresh_phipsi
+fresh_hbonds="" fresh_contacts="" fresh_asa="" fresh_phipsi=""
+measure "reduced ensemble" "$results_reduced" "$again" --only "$reduced/models"
+
+for k in "${kinds[@]}"; do
+    if [ -z "$dry" ] && ! finished "$results_reduced/$k"; then continue; fi     # it has just failed
+    a=full_$k b=fresh_$k
+    step "comparison: $k" "$compare/$k" "${!a}${!b}" "af3_ensemble_$k.py" --compare "$full/$k" "$results_reduced/$k" --names full reduced
+done
+finish "$advice"
