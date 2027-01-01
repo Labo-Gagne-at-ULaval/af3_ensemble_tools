@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Sorts and renames the models that AlphaFold 3 wrote for one job: those that reach the cutoffs on ranking_score, pTM, ipTM and
-pLDDT go in one folder, the others in another. The files of AlphaFold 3 are copied, never changed.
+pLDDT are put in one folder, the others in another. The files of AlphaFold 3 are copied, never changed.
 
   1. The models are those of the seed-*_sample-* folders. Their scores come from filename_summary_confidences.json, the ranking_score
      with all its decimals from <job>_ranking_scores.csv, and the global pLDDT from the .cif file.
@@ -30,11 +30,14 @@ Without the ions (--discard-ions)
 
 Input : the output folder of an AlphaFold 3 job, which holds the folders seed-*_sample-* (AlphaFold 3.0.1 or later; the older
         file names, without the name of the job, also work)
-Output: sorted-selected/   the models that reach the cutoffs, each with its two .json files
-        sorted-discarded/  the others
-        sorted-all/        relative links to the files of both
+Output: in the folder <job>_models, unless --out is given
+        all/               all the models, each with its two .json files
+        selected/          relative links to the files of the models that reach the cutoffs
+        discarded/         the same for the others
         models.csv         one line per model, by rank: its new name, folder, seed, sample and scores, and whether it reaches each cutoff
-        ranking_scores_discard_ions.csv  with --discard-ions, the new ranking scores, laid out as in <job>_ranking_scores.csv
+        ranking_scores.csv a copy of <job>_ranking_scores.csv, if there is one; with --discard-ions, a link to the next file
+        ranking_scores_discard_ions.csv  with --discard-ions, the new ranking scores as they were computed, not rounded, laid out as in
+                           <job>_ranking_scores.csv. AlphaFold 3 gives the pTM and the other values they come from with 2 or 3 decimals
         report.json, run.log   settings, and all that the program printed
         --png, --svg, --pdf add a plot: scores (distribution of each score, with its cutoff)
 Needs : Python 3.9+, numpy, scipy >= 1.9, matplotlib >= 3.5 for the plot, and af3_ensemble_dedup.py, af3_ensemble_hbonds.py and af3_ensemble_plots.py in the same folder
@@ -53,8 +56,9 @@ from af3_ensemble_plots import add_options, check_options, draw, plot_files
 import numpy as np
 
 PROGRAM = "af3_ensemble_sort"
-SELECTED, DISCARDED, ALL = FOLDERS = ["sorted-selected", "sorted-discarded", "sorted-all"]
-OUTPUTS = ["models.csv", "ranking_scores_discard_ions.csv", "report.json", "run.log"] + plot_files("af3_ensemble_sort")
+ALL, SELECTED, DISCARDED = FOLDERS = ["all", "selected", "discarded"]
+RANKING, RANKING_NO_IONS = "ranking_scores.csv", "ranking_scores_discard_ions.csv"
+OUTPUTS = ["models.csv", RANKING, RANKING_NO_IONS, "report.json", "run.log"] + plot_files("af3_ensemble_sort")
 NAMINGS = ["scores", "seed"]
 OURS = re.compile(r".+_\d{3,}_s-?\d+-\d+(_rs-?\d+_ptm\d+_iptm(\d+|NA)_plddt\d+)?(\.cif|_confidences\.json|_summary_confidences\.json)")  # the names given here
 SCORES = ["ranking_score", "ptm", "iptm", "plddt"]  # those that can have a cutoff
@@ -198,7 +202,7 @@ def clear(out):
         elif os.path.lexists(path):
             sys.exit(f"{path} is not a folder; choose another output folder.")
     for f in OUTPUTS:
-        if os.path.exists(os.path.join(out, f)):
+        if os.path.lexists(os.path.join(out, f)):  # lexists: one of them can be a link to another, already removed
             os.remove(os.path.join(out, f))
     for d in FOLDERS:
         if os.path.isdir(os.path.join(out, d)):
@@ -217,21 +221,29 @@ def new_name(model, name, width, naming):
     return f"{short}_rs{part(model['ranking_score'])}_ptm{part(model['ptm'])}_iptm{part(model['iptm'])}_plddt{part(model['plddt'], 1)}"
 
 
+def link(target, path):
+    """A relative link, or a copy where the file system has no links"""
+    try:
+        os.symlink(target, path)
+    except (OSError, NotImplementedError):
+        shutil.copy2(os.path.join(os.path.dirname(path), target), path)
+
+
 def copy_model(model, out, ions):
-    """The files of one model in its folder, and the links to them in sorted-all"""
+    """The files of one model in all/, and the links to them in selected/ or discarded/"""
     written = [(model["cif"], ".cif"), (model["full"], JSONS[0]), (model["summary"], JSONS[1])]
     for source, end in written:
         if source is None:
             continue
         f = model["model"] + end
-        target = os.path.join(out, model["folder"], f)
+        target = os.path.join(out, ALL, f)
         if ions and source == model["summary"]:
             values = {**model["values"], **{k: None if model[k] is None else round(model[k], 4) for k in ("ptm", "iptm", "ranking_score")}}
             with open(target, "w") as fh:
                 json.dump(values, fh, indent=1); fh.write("\n")
         else:
             shutil.copy2(source, target)
-        os.symlink(os.path.join("..", model["folder"], f), os.path.join(out, ALL, f))
+        link(os.path.join("..", ALL, f), os.path.join(out, model["folder"], f))
 
 
 def show_table(rows):
@@ -278,6 +290,7 @@ def sort_models(args, log):
     samples = find_samples(args.input)
     if not samples:
         sys.exit(f"{args.input} holds no seed-*_sample-* folder; give the output folder of an AlphaFold 3 job.")
+    args.out = args.out or f"{job}_models"
     if not args.dry_run:
         prepare(args, PROGRAM, OUTPUTS + FOLDERS)
         clear(args.out)
@@ -365,8 +378,11 @@ def sort_models(args, log):
     write_csv(os.path.join(args.out, "models.csv"), header + ["fraction_disordered"] + [f"reaches_{k}_{c:g}" for k, c in cutoffs.items()],
               [r + [text(m["fraction_disordered"])] + ["" if m[k] is None else "yes" if ok else "no" for k, ok in m["reaches"].items()] for r, m in zip(rows, models)])
     if args.discard_ions:
-        write_csv(os.path.join(args.out, "ranking_scores_discard_ions.csv"), ["seed", "sample", "ranking_score"],
-                  [[m["seed"], m["sample"], text(m["ranking_score"])] for m in sorted(models, key=lambda m: (m["seed"], m["sample"]))])
+        write_csv(os.path.join(args.out, RANKING_NO_IONS), ["seed", "sample", "ranking_score"],
+                  [[m["seed"], m["sample"], float(m["ranking_score"])] for m in sorted(models, key=lambda m: (m["seed"], m["sample"]))])
+        link(RANKING_NO_IONS, os.path.join(args.out, RANKING))
+    elif os.path.isfile(table):
+        shutil.copy2(table, os.path.join(args.out, RANKING))
     selected, discarded = ([m for m in models if m["folder"] == d] for d in (SELECTED, DISCARDED))
     tell(f"\n{len(selected)} selected, {len(discarded)} discarded (" + (", ".join(f"{k} >= {c:g}" for k, c in cutoffs.items()) or "no cutoff given") + ")")
     tell(f"Rank 1: seed {models[0]['seed']} sample {models[0]['sample']}, ranking_score {models[0]['ranking_score']:.3f}, {'selected' if models[0] in selected else 'discarded'}")
@@ -378,7 +394,7 @@ def sort_models(args, log):
 def run(argv, log):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter, allow_abbrev=False)
     p.add_argument("input", help="output folder of an AlphaFold 3 job, which holds the folders seed-*_sample-*")
-    p.add_argument("-o", "--out", default="sort_out", help="output folder (default sort_out)")
+    p.add_argument("-o", "--out", help="output folder (default: the name of the AlphaFold 3 job followed by _models)")
     p.add_argument("--overwrite", action="store_true", help="replace the results of an earlier run in the output folder")
     p.add_argument("-n", "--dry-run", action="store_true", help="write nothing, only show how the models would be sorted")
     p.add_argument("--name", help="how the new names begin (default: the name of the AlphaFold 3 job)")
@@ -391,7 +407,6 @@ def run(argv, log):
     p.add_argument("--plddt", type=float, metavar="MIN", help="lowest global pLDDT, 0 to 100 (default: no cutoff)")
     p.add_argument("--discard-ions", action="store_true", help="remove the ions from the global pTM, ipTM and ranking_score, see above")
     add_options(p)
-    p.add_argument("--plot-range", type=float, default=.5, metavar="WIDTH", help="width of the horizontal axes of the plot, 100 times more for pLDDT (default 0.5)")
     p.add_argument("--threads", type=int, default=min(MAX_THREADS, os.cpu_count() or 1), help=f"processes (default: all cores, {MAX_THREADS} at most)")
     args = parse(p, argv, "sort")
     args.compare = None  # the functions shared with the measurement programs look at it
@@ -400,8 +415,6 @@ def run(argv, log):
     for k, top in (("ptm", 1), ("iptm", 1), ("plddt", 100)):
         if getattr(args, k) is not None and not 0 <= getattr(args, k) <= top:
             p.error(f"--{k} must be 0 to {top}")
-    if not args.plot_range > 0:
-        p.error("--plot-range must be above 0")
     check_options(p, args)
     began = time.time()
     sort_models(args, log)

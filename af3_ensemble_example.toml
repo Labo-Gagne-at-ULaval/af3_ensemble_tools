@@ -26,8 +26,7 @@
 #iptm = 0.80                    # example
 #plddt = 75                     # example, 0 to 100
 #discard-ions = false           # true: remove the ions from pTM, ipTM and ranking_score
-#plot-range = 0.5               # width of the horizontal axes of the plot, 100 times more for pLDDT
-#out = "sort_out"
+#out = "tLRAT_sorted"           # example: instead of the name of the job followed by _models
 
 [hbonds]
 #definition = "relaxed"         # relaxed, strict or baker-hubbard
