@@ -8,6 +8,8 @@ pLDDT are put in one folder, the others in another. The files of AlphaFold 3 are
   2. They are ranked by ranking_score. Rank 1 is checked against <job>_model.cif, the best model according to AlphaFold 3.
   3. A model is selected when it reaches all the cutoffs given. A score without a cutoff is not used, so without any cutoff all the
      models are selected. The ipTM cutoff is not applied to a model without ipTM (a single chain).
+     A model with a ranking_score below 0 is always discarded, whatever the cutoffs: AlphaFold 3 found a clash in it (has_clash),
+     which takes 100 off its ranking_score.
   4. Each model is copied with its two .json files, under a new name. --naming chooses what it holds:
          scores  (default) rank, seed, sample and scores    tLRAT_0001_s021-03_rs88_ptm79_iptmNA_plddt84.cif
          seed    rank, seed and sample                      tLRAT_0001_s021-03.cif
@@ -52,7 +54,7 @@ import argparse, collections, csv, glob, json, os, re, shutil, sys, time
 from af3_ensemble_config import parse
 from af3_ensemble_dedup import JSONS, Log, MAX_THREADS, _cif_columns, pmap
 from af3_ensemble_hbonds import prepare, read_csv, save_report, write_csv
-from af3_ensemble_plots import add_options, check_options, draw, plot_files
+from af3_ensemble_plots import MAD_SCALE, add_options, check_options, draw, plot_files
 import numpy as np
 
 PROGRAM = "af3_ensemble_sort"
@@ -63,7 +65,6 @@ NAMINGS = ["scores", "seed"]
 OURS = re.compile(r".+_\d{3,}_s-?\d+-\d+(_rs-?\d+_ptm\d+_iptm(\d+|NA)_plddt\d+)?(\.cif|_confidences\.json|_summary_confidences\.json)")  # the names given here
 SCORES = ["ranking_score", "ptm", "iptm", "plddt"]  # those that can have a cutoff
 IPTM_WEIGHT, DISORDER_WEIGHT, CLASH_WEIGHT = .8, .5, 100  # of the ranking_score, in confidences.py of AlphaFold 3
-MAD_SCALE = 1.4826  # makes the median absolute deviation equal to the SD when the values are normal
 
 
 def warn(text):
@@ -124,7 +125,8 @@ def read_model(job, seed, sample, folder):
             values = json.load(fh)
         number = lambda key: None if values.get(key) is None else float(values[key])
         return {"seed": seed, "sample": sample, "cif": cif, "summary": summary, "full": full, "values": values, "ranking_score": float(values["ranking_score"]),
-                "ptm": float(values["ptm"]), "iptm": number("iptm"), "fraction_disordered": number("fraction_disordered"), "plddt": global_plddt(cif)}
+                "ptm": float(values["ptm"]), "iptm": number("iptm"), "fraction_disordered": number("fraction_disordered"), "has_clash": number("has_clash"),
+                "plddt": global_plddt(cif)}
     except KeyError as e:
         return f"{os.path.basename(folder)}: {os.path.basename(summary)} has no {e}"
     except (OSError, ValueError, TypeError) as e:
@@ -277,7 +279,7 @@ def statistics(groups):
         print()
         for r in rows:
             print(r[0].ljust(19) + "".join("    " + c.rjust(w) for c, w in zip(r[1:], wide[1:])))
-    print("\nscaled MAD: 1.4826 x the median absolute deviation, close to the SD when the values are normal; an SD much larger than it tells of outliers")
+    print(f"\nscaled MAD: {MAD_SCALE} x the median absolute deviation, close to the SD when the values are normal; an SD much larger than it tells of outliers")
 
 
 # ---------------------------------------------------------------- main
@@ -363,7 +365,13 @@ def sort_models(args, log):
         m["rank"] = r
         m["model"] = new_name(m, name, max(3, len(str(n))), args.naming)
         m["reaches"] = {k: m[k] is None or m[k] >= c for k, c in cutoffs.items()}
-        m["folder"] = SELECTED if all(m["reaches"].values()) else DISCARDED
+        m["folder"] = SELECTED if m["ranking_score"] >= 0 and all(m["reaches"].values()) else DISCARDED
+    negative = [m for m in models if m["ranking_score"] < 0]
+    if negative:
+        warn(f"{len(negative)} models have a ranking_score below 0 and are discarded, whatever the cutoffs")
+        odd = [m for m in negative if not m["has_clash"]]
+        if odd:
+            warn(f"Warning: {len(odd)} of them have no clash according to AlphaFold 3, e.g. seed {odd[0]['seed']} sample {odd[0]['sample']}; check their files")
     header = ["model", "folder", "rank", "seed", "sample", *SCORES] + ["ranking_score_af3"] * args.discard_ions
     rows = [[m["model"], m["folder"], str(m["rank"]), str(m["seed"]), str(m["sample"]), *(text(m[k], 2 if k == "plddt" else 4) for k in SCORES)]
             + [text(m["ranking_score_af3"])] * args.discard_ions for m in models]
@@ -375,8 +383,8 @@ def sort_models(args, log):
         os.makedirs(os.path.join(args.out, d))
     for m in models:
         copy_model(m, args.out, args.discard_ions)
-    write_csv(os.path.join(args.out, "models.csv"), header + ["fraction_disordered"] + [f"reaches_{k}_{c:g}" for k, c in cutoffs.items()],
-              [r + [text(m["fraction_disordered"])] + ["" if m[k] is None else "yes" if ok else "no" for k, ok in m["reaches"].items()] for r, m in zip(rows, models)])
+    write_csv(os.path.join(args.out, "models.csv"), header + ["fraction_disordered", "has_clash"] + [f"reaches_{k}_{c:g}" for k, c in cutoffs.items()],
+              [r + [text(m["fraction_disordered"]), text(m["has_clash"], 0)] + ["" if m[k] is None else "yes" if ok else "no" for k, ok in m["reaches"].items()] for r, m in zip(rows, models)])
     if args.discard_ions:
         write_csv(os.path.join(args.out, RANKING_NO_IONS), ["seed", "sample", "ranking_score"],
                   [[m["seed"], m["sample"], float(m["ranking_score"])] for m in sorted(models, key=lambda m: (m["seed"], m["sample"]))])
@@ -387,7 +395,7 @@ def sort_models(args, log):
     tell(f"\n{len(selected)} selected, {len(discarded)} discarded (" + (", ".join(f"{k} >= {c:g}" for k, c in cutoffs.items()) or "no cutoff given") + ")")
     tell(f"Rank 1: seed {models[0]['seed']} sample {models[0]['sample']}, ranking_score {models[0]['ranking_score']:.3f}, {'selected' if models[0] in selected else 'discarded'}")
     statistics([("all", models), ("selected", selected), ("discarded", discarded)])
-    save_report(args.out, {"program": PROGRAM, "kind": "sorted", "job": job, "name": name, "n_models": n, "n_seeds": n_seeds, "n_selected": len(selected),
+    save_report(args.out, {"program": PROGRAM, "kind": "sorted", "job": job, "name": name, "n_models": n, "n_seeds": n_seeds, "n_selected": len(selected), "n_negative_ranking_score": len(negative),
                            "settings": {"naming": args.naming, "cutoffs": cutoffs, "discard_ions": args.discard_ions}})
 
 
