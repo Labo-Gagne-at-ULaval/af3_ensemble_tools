@@ -2,6 +2,9 @@
 
 Tools to describe, reduce and compare ensembles of AlphaFold 3 models of a protein.
 
+> [!WARNING]
+> **Software under development.** The options, the output files and the calculations can still change from one version to the next. Check important results independently before you rely on them.
+
 AlphaFold 3 can give hundreds of models of the same protein. Most are nearly identical, and a few are not. These programs
 
 - **measure** each model: hydrogen bonds, salt bridges, hydrophobic interactions, solvent exposure and backbone angles;
