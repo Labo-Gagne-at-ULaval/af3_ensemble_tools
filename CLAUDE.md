@@ -54,6 +54,7 @@ Python 3.9 or later, with numpy, scipy and matplotlib only (and tomli before Pyt
 | an option or an output of a program | its docstring and its page in `docs/reference/` |
 | a new option | `af3_ensemble_example.toml`, or `ONE_RUN` in `af3_ensemble_config.py` if it only makes sense for a single run |
 | a definition or a cutoff | `docs/methods.md`, and the values in `docs/results.md` and `docs/tutorial.md` that depend on it |
+| what the page shows or saves (`gui/`) | `docs/gui.md`, and its `docs/images/gui_*.png` |
 | a new plot | `PLOTS` in `af3_ensemble_plots.py`, `docs/results.md`, and its picture in `docs/images/` |
 | a new output folder, or an option that several programs share | `af3_ensemble_all.sh` and `docs/reference/af3_ensemble_all.md` |
 | `config`, `dedup`, `plots`, `hbonds`, `phipsi` or `query`, or anything in `gui/` | run `python gui/build.py` and commit the new `af3_ensemble_query.html` |

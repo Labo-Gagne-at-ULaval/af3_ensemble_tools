@@ -78,4 +78,4 @@ When a program does not use an option of the file, it says so: `(not used here: 
 
 `af3_ensemble_query.py` draws a plot for each question when a format is in the file. A plot that exists already is left as it is, unless you add `--overwrite`. To have plots only from the other programs, add `png = false` to `[query]`.
 
-The graphical interface, `af3_ensemble_query.html`, does not read the file.
+The [graphical interface](gui.md), `af3_ensemble_query.html`, does not read the file.
