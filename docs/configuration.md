@@ -44,12 +44,13 @@ A misspelt option or section stops the program with a message, rather than being
 | Section | For |
 |---|---|
 | `[shared]` | all the programs that have the option. It takes `start` or `offset`, `exclude`, `title`, `png`, `svg`, `pdf` and `threads` |
+| `[sort]` | `af3_ensemble_sort.py` |
 | `[hbonds]`, `[contacts]`, `[asa]`, `[phipsi]`, `[dedup]`, `[query]` | `af3_ensemble_hbonds.py`, and so on |
 | `[chimerax_addh_hbonds]` | `chimerax_addh_hbonds.py` |
 
 An option of `[shared]` can also be in the section of a program, which then wins for that program.
 
-What a single run does is given on the command line only: the models, `--compare`, `--only`, `--names`, `--check`, `--distance`, `--suggest`, `--sweep`, `--split`, `--models`, `--pymol`, `--chimerax` of the query program, and `--overwrite`.
+What a single run does is given on the command line only: the models, `--compare`, `--only`, `--names`, `--check`, `--distance`, `--suggest`, `--sweep`, `--split`, `--models`, `--pymol`, `--chimerax` of the query program, `--dry-run`, and `--overwrite`.
 
 ## For one run
 
@@ -58,7 +59,7 @@ What a single run does is given on the command line only: the models, `--compare
 | To | Type |
 |---|---|
 | use another value | the option, as usual: `--exposed 20`. `--offset` also replaces `start`, and the reverse |
-| turn off an option without a value | `--no` and its name: `--nopng`, `--nosvg`, `--nopdf`, `--nohis`, `--nocsv`, ... |
+| turn off an option without a value | `--no` and its name: `--nopng`, `--nosvg`, `--nopdf`, `--nohis`, `--nodiscard-ions`, `--nocsv`, ... |
 | remove a text | an empty one: `--exclude ""` |
 | use another file | `--config other.toml` |
 | ignore the file | `--noconfig` |

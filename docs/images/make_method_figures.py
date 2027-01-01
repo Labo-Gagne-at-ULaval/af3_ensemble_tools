@@ -48,16 +48,18 @@ def workflow():
     def arrow(a, b, bend=0):
         ax.add_patch(FancyArrowPatch(a, b, arrowstyle="-|>", mutation_scale=15, lw=1.4, color=BLACK, connectionstyle=f"arc3,rad={bend}", shrinkA=2, shrinkB=2))
 
-    box(2, 32, 19, 12, "models/", "AlphaFold 3 models\nof one protein", BLACK)
-    box(2, 7, 19, 12, "models_H/", "the same models\nwith hydrogens", BLACK)
-    arrow((11.5, 32), (11.5, 19)); ax.text(13, 25.5, "chimerax_addh_\nhbonds.py", fontsize=9, va="center")
+    box(2, 36, 19, 10, "AlphaFold 3 output", "seed-*_sample-*/", BLACK)
+    box(2, 20, 19, 10, "models/", "models of one protein", BLACK)
+    box(2, 4, 19, 10, "models_H/", "with hydrogens", BLACK)
+    arrow((11.5, 36), (11.5, 30)); ax.text(13, 33, "af3_ensemble_sort.py", fontsize=9, va="center")
+    arrow((11.5, 20), (11.5, 14)); ax.text(13, 17, "chimerax_addh_hbonds.py", fontsize=9, va="center")
     box(33, 4, 27, 42, "Measure", "", BLUE, "#EAF4FB")
     for k, (name, what) in enumerate((("af3_ensemble_asa.py", "solvent exposure"), ("af3_ensemble_phipsi.py", "backbone angles"),
                                       ("af3_ensemble_contacts.py", "salt bridges, hydrophobic"), ("af3_ensemble_hbonds.py", "hydrogen bonds"))):
         y = 32.5 - 9 * k
         ax.add_patch(Rectangle((35, y), 23, 7.6, fc="#FFFFFF", ec=BLUE, lw=.8))
         ax.text(46.5, y + 5.2, name, ha="center", va="center", fontsize=9.3); ax.text(46.5, y + 2.2, what, ha="center", va="center", fontsize=8.8, color=GREY)
-    arrow((21, 38), (33, 38)); arrow((21, 13), (35, 9.3))
+    arrow((21, 25), (33, 25)); arrow((21, 9.3), (35, 9.3))
     box(72, 30, 34, 16, "Reduce", "af3_ensemble_dedup.py\nthe fewest models that represent all;\nmeasured interactions are kept", ORANGE, "#FDF5E3")
     arrow((60, 38), (72, 38)); ax.text(66, 39.2, "--keep-\ninteractions", fontsize=8.8, ha="center", va="bottom")
     box(72, 4, 34, 16, "Look up and compare", "af3_ensemble_query.py, --compare\na residue, a pair, two ensembles,\nor two groups of models", GREEN, "#E6F5F0")

@@ -4,6 +4,7 @@ What each table and plot shows, what to look for, and what not to conclude. The 
 
 - [What the numbers do not say](#what-the-numbers-do-not-say)
 - [How the tables are organised](#how-the-tables-are-organised)
+- [Scores of AlphaFold 3](#scores-of-alphafold-3)
 - [Hydrogen bonds](#hydrogen-bonds)
 - [Salt bridges](#salt-bridges)
 - [Hydrophobic interactions](#hydrophobic-interactions)
@@ -46,6 +47,24 @@ Residues are given in three columns: chain, number and name. Columns that depend
 The [reference pages](../README.md#documentation) explain every column.
 
 Colours have the same meaning in most plots: **dark blue** for what is found in 90% of the models or more, **orange** for 10-90%, and **light blue** for fewer than 10%.
+
+## Scores of AlphaFold 3
+
+### `scores`
+
+![Distribution of the scores](images/scores.png)
+
+Drawn by [`af3_ensemble_sort.py`](reference/af3_ensemble_sort.md) with `--png`. Each panel is the distribution of one score over all the models: blue for the selected models, orange for the discarded ones. A dashed line is a cutoff. Orange to the right of a line is normal: those models failed another cutoff.
+
+This example includes the ions and has a cutoff on each of the first four scores. The other examples of this page come from all 1000 models, without any cutoff.
+
+- **The axes are always the same:** 0 to 1, or 0 to 100 for the pLDDT, and up to the total number of models. Two jobs can thus be compared side by side. When models lie outside an axis, the panel says how many.
+- **Mean ± SD and median ± scaled MAD** are given for each group. The two agree when the values are spread evenly around the centre. A much larger SD tells of a few models far from the others: look for them in `models.csv`.
+- **Models with a clash** are left out of these values, and the plot says how many there are.
+- **Two peaks, or a tail on the left,** can be a second conformation rather than bad models. Look at those models before you discard them.
+- **`fraction_disordered`** is the part of the chain that AlphaFold 3 leaves without structure. It has no cutoff. It adds to the `ranking_score`, so a high score does not always mean a better fold.
+
+A score says how confident AlphaFold 3 is in a model, not how often the protein takes that shape. What each score is: [Methods](methods.md#scores-of-alphafold-3).
 
 ## Hydrogen bonds
 

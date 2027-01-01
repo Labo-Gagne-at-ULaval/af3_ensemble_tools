@@ -3,6 +3,7 @@
 What the programs compute, with the cutoffs, the reasons for them, and the references. A [paragraph for a paper](#for-a-methods-section) is at the end.
 
 - [Input](#input)
+- [Scores of AlphaFold 3](#scores-of-alphafold-3)
 - [Hydrogens](#hydrogens)
 - [Hydrogen bonds](#hydrogen-bonds)
 - [Salt bridges](#salt-bridges)
@@ -17,6 +18,42 @@ What the programs compute, with the cutoffs, the reasons for them, and the refer
 ## Input
 
 An ensemble is a set of models of one protein, with the same heavy atoms in the same order. The programs were designed for AlphaFold 3 [[1](#references)] and tested only on its models. Ligands and ions are ignored: they are not measured, and they do not cover the protein surface.
+
+## Scores of AlphaFold 3
+
+`af3_ensemble_sort.py` uses the scores that AlphaFold 3 [[1](#references)] gives to each model:
+
+| Score | Range | Meaning |
+|---|---|---|
+| pTM | 0 to 1 | confidence in the overall fold |
+| ipTM | 0 to 1 | confidence in how the chains are placed relative to each other. A single chain has none |
+| global pLDDT | 0 to 100 | confidence in the local structure, read from the `.cif` file |
+| `fraction_disordered` | 0 to 1 | part of the chain that is disordered, judged by its accessible surface |
+| `has_clash` | 0 or 1 | 1 when more than 100 atoms of a chain, or more than half of them, clash |
+
+The models are ranked by the `ranking_score` of AlphaFold 3:
+
+```
+ranking_score = 0.8 ipTM + 0.2 pTM + 0.5 fraction_disordered - 100 has_clash
+```
+
+Without ipTM, the pTM alone replaces the first two terms. A clash makes the score negative, and such a model is always discarded.
+
+**There are no default cutoffs**, because a low score can be that of a rare conformation. The median absolute deviation (MAD) is multiplied by 1.4826, which makes it equal to the SD for a normal distribution.
+
+### Without the ions
+
+AlphaFold 3 treats an ion as a chain, so the ions count in pTM, ipTM and `ranking_score`. `--discard-ions` removes them. What is done depends on the chains that are left:
+
+| Chains left | pTM | ipTM |
+|---|---|---|
+| 1 | exact: `chain_ptm` of this chain | none |
+| 2 | estimated | exact: `chain_pair_iptm` of the two chains |
+| 3 or more | estimated | estimated |
+
+*Exact* means that AlphaFold 3 gives the value itself. An *estimated* value is needed because AlphaFold 3 computes these scores from the probabilities of each predicted aligned error (PAE), which it does not save. The program uses the expected PAE instead, with the same formula. It does so with and without the ions, and adds the difference to the score of AlphaFold 3. This cancels most of the error of the estimate. `fraction_disordered` and `has_clash` never include the ions.
+
+The printed summary says which case applies. The example is a single chain, so its scores are exact. The estimates were not checked against AlphaFold 3 itself.
 
 ## Hydrogens
 
@@ -200,7 +237,7 @@ All scores rest on the similarity of two models, exp(−RMSD / `eps`): 1 when id
 
 Adapt this to what you used, and give the version (`git log -1 --format=%h`) and all settings that you changed. They are recorded in `run.log`.
 
-> Ensembles of AlphaFold 3 models [1] were analysed with af3_ensemble_tools (S. Gagné, Université Laval, https://github.com/Labo-Gagne-at-ULaval/af3_ensemble_tools, version ...). Hydrogens were added with UCSF ChimeraX [2]. Hydrogen bonds were identified by the criteria of Mills and Dean [4], relaxed by 0.4 Å and 20°. Salt bridges were defined by a distance of 4.0 Å or less between side-chain oxygen atoms of Asp or Glu and nitrogen atoms of Lys or Arg [6], and hydrophobic interactions by a distance of 5.0 Å or less between side-chain carbon or sulphur atoms of non-polar residues [7]. Solvent accessible surface areas were computed by the method of Lee and Richards [9] with a probe of 1.4 Å and ProtOr radii [10], and divided by the maximum values of Tien et al. [12]; residues above 25% were considered exposed. Backbone conformations were classified by ABEGO regions [13]. Frequencies are percentages of models, not thermodynamic populations. The ensemble was reduced to the fewest models such that each model lay within a backbone RMSD of 0.3 Å of a retained one after superposition on the rigid core; models were then added back so that every measured interaction was represented in both its formed and broken states.
+> Ensembles of AlphaFold 3 models [1] were analysed with af3_ensemble_tools (S. Gagné, Université Laval, https://github.com/Labo-Gagne-at-ULaval/af3_ensemble_tools, version ...). Models were ranked by the AlphaFold 3 ranking score, calculated without the ions. Hydrogens were added with UCSF ChimeraX [2]. Hydrogen bonds were identified by the criteria of Mills and Dean [4], relaxed by 0.4 Å and 20°. Salt bridges were defined by a distance of 4.0 Å or less between side-chain oxygen atoms of Asp or Glu and nitrogen atoms of Lys or Arg [6], and hydrophobic interactions by a distance of 5.0 Å or less between side-chain carbon or sulphur atoms of non-polar residues [7]. Solvent accessible surface areas were computed by the method of Lee and Richards [9] with a probe of 1.4 Å and ProtOr radii [10], and divided by the maximum values of Tien et al. [12]; residues above 25% were considered exposed. Backbone conformations were classified by ABEGO regions [13]. Frequencies are percentages of models, not thermodynamic populations. The ensemble was reduced to the fewest models such that each model lay within a backbone RMSD of 0.3 Å of a retained one after superposition on the rigid core; models were then added back so that every measured interaction was represented in both its formed and broken states.
 
 ## References
 

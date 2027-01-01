@@ -1,6 +1,6 @@
 # af3_ensemble_plots.py
 
-Draws the plots of the four measuring programs. **You do not run it yourself**: the programs call it when `--png`, `--svg` or `--pdf` is given. It must stay in the same folder as they do.
+Draws the plots of the four measuring programs and of `af3_ensemble_sort.py`. **You do not run it yourself**: the programs call it when `--png`, `--svg` or `--pdf` is given. It must stay in the same folder as they do.
 
 [How to read the plots](../results.md) · [All reference pages](../../README.md#documentation)
 
@@ -26,6 +26,7 @@ The plots of these programs are 16:9, the format of slides. The colours are thos
 
 | Program | Plot | Shows |
 |---|---|---|
+| [`af3_ensemble_sort.py`](af3_ensemble_sort.md) | [`scores`](../results.md#scores) | the scores of AlphaFold 3, for the selected and discarded models |
 | [`af3_ensemble_hbonds.py`](af3_ensemble_hbonds.md) | [`hbonds_map`](../results.md#hbonds_map) | which residues are bonded |
 | | [`hbonds_amides`](../results.md#hbonds_amides) | how often each backbone N–H is bonded, and to what |
 | | [`hbonds_variable`](../results.md#hbonds_variable) | the bonds nearest to 50% of the models |

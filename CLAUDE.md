@@ -11,7 +11,7 @@ This file is public. Keep unpublished results, personal details and private path
 
 ## Rules for every program
 
-- **Residue numbers:** every program that reads models has both `--start` and `--offset`, mutually exclusive, which behave as in `af3_ensemble_dedup.py`. They apply to the ranges that the user types and to all output.
+- **Residue numbers:** every program that reads models has both `--start` and `--offset`, mutually exclusive, which behave as in `af3_ensemble_dedup.py`. They apply to the ranges that the user types and to all output. `af3_ensemble_sort.py` is the exception: it writes no residue number, and renumbering its copies would shift them twice.
 - **Cutoffs stay with the results:** the cutoff used is in the column names, e.g. `n_models_4.0A`, `percent_4.0A`, `percent_exposed_rsa25`. Settings also go in `report.json`.
 - **Plots:** only on request, with `--png`, `--svg` and `--pdf` (none given: no plot), and `--title`. 16:9 where it suits the plot. Always the colorblind-safe Okabe-Ito palette, whose constants (`BLUE`, `ORANGE`, ...) and `STYLE` are in `af3_ensemble_dedup.py`.
 - **Molecular viewers:** PyMOL first. ChimeraX is an optional addition, never the only choice.
@@ -21,6 +21,7 @@ This file is public. Keep unpublished results, personal details and private path
 
 These were decided by the maintainer. Do not change a default without asking. Definitions and references are in [docs/methods.md](docs/methods.md).
 
+- `af3_ensemble_sort.py`: no default cutoffs. A `ranking_score` below 0 (clash) is always discarded, and statistics leave out the models with `has_clash` = 1. The seed is always in the new names, because `seed_of` reads it there.
 - Hydrogen bonds: Mills & Dean limits, relaxed by 0.4 Å and 20°. The frequency with the strict limits is always given beside.
 - Bonds to hydrogen must have their nuclear length (N–H about 1.01 Å). The programs state this requirement and **do not correct the lengths**.
 - Salt bridges: 4.0 Å. His counts only when the model has hydrogens on both of its ring nitrogens, or with `--his`.
@@ -36,9 +37,10 @@ These were decided by the maintainer. Do not change a default without asking. De
 All the `.py` files stay in one folder and import each other:
 
 - `af3_ensemble_dedup.py`: reduces an ensemble. It also holds what the others share: reading models (`Ensemble`), `Log`, `pmap`, the palette. Hence its name must not change.
+- `af3_ensemble_sort.py`: ranks, renames and selects the models of an AlphaFold 3 job, before all the others.
 - `af3_ensemble_hbonds.py`: hydrogen bonds, and the helpers shared by the measurement programs (`prepare`, `find_models`, `write_csv`, `Comparison`, `save_report`, ...).
 - `af3_ensemble_contacts.py`, `af3_ensemble_asa.py`, `af3_ensemble_phipsi.py`: the other measurements. `af3_ensemble_asa.py` is a good model for a new one.
-- `af3_ensemble_plots.py`: draws the plots from the `.csv` files that the measurement programs wrote.
+- `af3_ensemble_plots.py`: draws the plots from the `.csv` files that the measurement programs and the sort wrote.
 - `af3_ensemble_query.py`: looks up and compares results.
 - `af3_ensemble_config.py`: its `parse` replaces `p.parse_args`, and reads `af3_ensemble.toml`.
 - `af3_ensemble_all.sh`: runs all the programs. Must work with bash 3.2 (macOS).

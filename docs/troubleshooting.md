@@ -18,6 +18,12 @@
 
 **`--keep-interactions: ... of the ... models are not in ...`** The measurements were made on a part of the ensemble. Make them on all the models that you want to reduce.
 
+**`... holds no seed-*_sample-* folder`** You gave `af3_ensemble_sort.py` the wrong folder. Give the one that AlphaFold 3 wrote for the job, which holds the `seed-..._sample-...` folders.
+
+**`The name of the job was not found in ...`** The folder has neither `..._ranking_scores.csv` nor `..._model.cif`, from which the name is taken. Give it with `--job`.
+
+**`... holds other files than ...`**, with `--overwrite`. `af3_ensemble_sort.py` replaces only its own results. There is something else in the output folder, and it will not erase it. Move those files, or choose another folder with `-o`.
+
 **ChimeraX is not found.** Give its path with `--chimerax`, or see [Installation](installation.md#chimerax-for-the-hydrogen-bonds).
 
 **`Options from af3_ensemble.toml: ...`** There is a [configuration file](configuration.md) in the folder where you started the program, and these options come from it. `--noconfig` ignores it.
@@ -27,6 +33,10 @@ Messages of the web page: see [the graphical interface](gui.md#problems).
 ## Questions
 
 **How many models do I need?** The programs were made for 5 to 1000 models. With few of them, the percentages are coarse: with 5 models, the steps are 20 points.
+
+**Which cutoffs should I use to select models?** There is no general answer, so `af3_ensemble_sort.py` has no default. Look at the [plot of the scores](results.md#scores-of-alphafold-3) first. A cutoff can [remove a rare conformation](reference/af3_ensemble_sort.md#selection). To have fewer models, prefer the [reduction](tutorial.md#4-reduce-the-ensemble).
+
+**I have two jobs of the same protein.** Sort each one with its own `--name`. The programs recognise a model by its name.
 
 **Too many models are kept.** Look at the [sweep](results.md#choosing-eps) and raise `--eps`. If one loop takes many shapes, give it its own threshold with `--flex-loops`. If floppy ends are measured, leave them out with `--measure-rmsd`.
 
