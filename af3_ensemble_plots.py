@@ -659,37 +659,34 @@ def hydrophobic(page, ends, text):
 
 # ---------------------------------------------------------------- sorted models
 def scores(page):
-    """Each score in its own plot, all with the same width and the same bins (100 times larger for pLDDT)"""
-    table, settings, width = page.read("models.csv"), page.report["settings"], page.args.plot_range
+    """Each score in its own plot, from 0 to 1 with bins of 0.01 (pLDDT: 0 to 100, bins of 1)"""
+    table, settings = page.read("models.csv"), page.report["settings"]
     groups = [(BLUE, "selected"), (ORANGE, "discarded")]
     folder = np.array([t["folder"] for t in table])
     fig = page.figure(f"Scores of {page.n} models{', without the ions' if settings['discard_ions'] else ''}. A model is selected when it reaches all the cutoffs (dashed lines).")
     axes = fig.subplots(1, 5, sharey=True)
-    for ax, (key, label, top, scale) in zip(axes, [("ranking_score", "ranking_score", 1.5, 1), ("ptm", "pTM", 1, 1), ("iptm", "ipTM", 1, 1), ("plddt", "pLDDT", 100, 100),
-                                                   ("fraction_disordered", "fraction_disordered", 1, 1)]):
+    for ax, (key, label) in zip(axes, [("ranking_score", "ranking_score"), ("ptm", "pTM"), ("iptm", "ipTM"), ("plddt", "pLDDT"), ("fraction_disordered", "fraction_disordered")]):
+        top = 100 if key == "plddt" else 1
         v = np.array([float(t[key] or "nan") for t in table])
-        known, wide, step = v[~np.isnan(v)], min(width * scale, top), .01 * scale
+        known = v[~np.isnan(v)]
         ax.set_xlabel(label); grid(ax, "y")
+        ax.set_xlim(0, top); ax.set_xticks(np.linspace(0, top, 6))
         if not len(known):
-            ax.set_xlim(0, wide)
             ax.text(.5, .5, "no value\n(single chain)" if key == "iptm" else "no value", transform=ax.transAxes, ha="center", va="center")
             continue
-        middle = (known.min() + known.max()) / 2 if np.ptp(known) <= wide else np.median(known)
-        lo = min(max(middle - wide / 2, 0), top - wide)
-        edges = (np.arange(np.floor(lo / step) - 1, np.ceil((lo + wide) / step) + 1) + .5) * step  # a value with 2 decimals is in the middle of a bin
-        ax.hist([v[(folder == f"sorted-{g}") & ~np.isnan(v)] for _, g in groups], edges, stacked=True, color=[c for c, _ in groups], edgecolor="#FFFFFF", lw=.4)
-        ax.set_xlim(lo, lo + wide)
+        edges = (np.arange(102) - .5) * top / 100  # a value with 2 decimals is in the middle of a bin
+        ax.hist([v[(folder == g) & ~np.isnan(v)] for _, g in groups], edges, stacked=True, color=[c for c, _ in groups])
         cut = settings["cutoffs"].get(key)
         if cut is not None:
-            inside = lo <= cut <= lo + wide
+            inside = 0 <= cut <= top
             if inside:
                 ax.axvline(cut, color=BLACK, lw=1.2, ls=(0, (4, 2)))
             ax.set_title(f"cutoff {cut:g}" + ("" if inside else " (outside the plot)"))
-        out = int(((known < lo) | (known > lo + wide)).sum())
-        if out:
-            ax.text(.98, .98, f"{out} outside\nthe plot", transform=ax.transAxes, ha="right", va="top", fontsize=9)
+        out = int(((known < 0) | (known > top)).sum())
+        if out:  # a ranking_score goes from -100 to 1.5
+            ax.text(.02, .98, f"{out} outside\nthe plot", transform=ax.transAxes, ha="left", va="top", fontsize=9)
     axes[0].set_ylabel("Models")
-    legend(fig, axes[0], [patch(c, f"{g} ({(folder == f'sorted-{g}').sum()})") for c, g in groups])
+    legend(fig, axes[0], [patch(c, f"{g} ({(folder == g).sum()})") for c, g in groups])
     page.save(fig, "scores")
 
 
