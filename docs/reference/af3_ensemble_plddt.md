@@ -1,6 +1,6 @@
 # af3_ensemble_plddt.py
 
-Gives the pLDDT of each model and of each residue over an ensemble, for all atoms, the backbone and the side chains, and proposes residues to leave out of the other analyses.
+Gives the pLDDT of each model and of each residue over an ensemble, for all atoms, the backbone and the side chains, and proposes residues to leave out of the other analyses. It also compares the best and the worst ranked models, by the RMSF and the pLDDT of their backbone.
 
 [Method](../methods.md#plddt) · [How to read the results](../results.md#plddt) · [All reference pages](../../README.md#documentation)
 
@@ -13,6 +13,8 @@ python af3_ensemble_plddt.py models/ --start 30 --only reduced/models -o results
 
 A folder, a glob or a list of single-model `.cif` or `.pdb` files, or one multi-model `.pdb`. All models must hold the same protein heavy atoms in the same order, and have the pLDDT in the B-factor column, as AlphaFold 3 writes it. Ligands, ions and hydrogens are ignored.
 
+To compare the best and worst ranked models, their rank must be known. It is read from the names that [`af3_ensemble_sort.py`](af3_ensemble_sort.md) gives. With other names, the `_summary_confidences.json` files of AlphaFold 3 must be beside the models. This part is skipped if there is neither, or with fewer than 8 models.
+
 ## Options
 
 | Option | Purpose |
@@ -20,6 +22,7 @@ A folder, a glob or a list of single-model `.cif` or `.pdb` files, or one multi-
 | `-o FOLDER` | output folder (default `plddt_out`) |
 | `--overwrite` | replace the results of an earlier run in that folder. Without it, the program stops rather than erase them |
 | `--only WHAT` | analyse only these models: a folder that holds models of the same names, such as `reduced/models`, or a text file with one name per line. A final `_H` in the names does not matter |
+| `--core-cutoff A` | how rigid the core must be, on which the models are superposed for the RMSF (default 0.5 Å). A higher value gives a larger core |
 | `--start N` | number given to residue 1 of the files, for all output. `25` renumbers chain A only, `A:25,B:3` the chains named |
 | `--offset N` | instead of `--start`: added to the residue numbers of all chains. `--start 25` does the same as `--offset 24` |
 | `--png`, `--svg`, `--pdf` | write the plots in this format; several can be given. Without them there are no plots |
@@ -43,6 +46,13 @@ Residues whose mean or median pLDDT is below 50, to be given to the other progra
   backbone (19)    --exclude A:30-37+201-211
   sidechain (24)   --exclude A:30-39+196-197+199+201-211
 These numbers are those of --start 30: give it to the other programs too.
+
+Best and worst ranked 20% of the models:
+  200 models each, by the rank in their names
+  core (N, CA, C; RMSF below 0.5 A): A:40-53+59-75+105-177, 104 residues
+            RMSF of the core  of the rest  backbone_pLDDT   (means over the residues)
+  top                 0.09 A       2.23 A           87.09
+  bottom              0.10 A       7.03 A           82.72
 ```
 
 **The ensemble.** Each model has one average. The first table gives their mean and median over the models.
@@ -51,14 +61,17 @@ These numbers are those of --start 30: give it to the other programs too.
 
 With `af3_ensemble_asa.py`, `--exclude` removes the residues **before** the calculation, so their neighbours become more exposed. Removing isolated residues from the middle of a fold opens holes in it. Use the backbone proposal there, or none.
 
+**The best and worst ranked models.** The core is the same in both groups, but the rest of the chain varies three times more in the worst ranked models. [How it is computed](../methods.md#best-and-worst-ranked-models).
+
 ## Files
 
 | File | Content |
 |---|---|
 | `per_model_plddt.csv` | one line per model |
 | `per_residue_plddt.csv` | one line per residue |
+| `top_bottom_20percent.csv` | one line per residue, for the best and worst ranked models |
 | `run.log` | the date, the command and all that was printed |
-| `report.json` | the settings, the statistics of the ensemble and the two proposals, for other programs |
+| `report.json` | the settings, the statistics of the ensemble, the two proposals, the core, and the names of the best and worst ranked models, for other programs |
 
 ### Columns of `per_model_plddt.csv`
 
@@ -80,6 +93,15 @@ After `chain`, `number` and `residue`, there are four columns for each of the th
 | `..._per_residue_backbone_pLDDT` | the same four for the backbone |
 | `..._per_residue_sidechain_pLDDT` | the same four for the side chain; empty for Gly |
 
+### Columns of `top_bottom_20percent.csv`
+
+| Column | Meaning |
+|---|---|
+| `core_0.5A` | `yes` if the residue is in the core. The name carries `--core-cutoff` |
+| `exclude_backbone_below_50` | `yes` if the residue is in the backbone proposal for `--exclude` |
+| `RMSF_backbone_top_20percent`, `RMSF_backbone_bottom_20percent` | backbone RMSF (Å) in each group |
+| `mean_per_residue_backbone_pLDDT_top_20percent`, `..._bottom_20percent` | mean backbone pLDDT in each group |
+
 ## Plots
 
-`plddt_mean` and `plddt_median`. In the plot of the side chains, Gly has the value of its backbone, marked by an open circle; in the table it stays empty. With several protein chains, each has its own: `plddt_mean_A`, `plddt_mean_B`, and so on. [What they show](../results.md#plddt).
+`plddt_mean`, `plddt_median` and `top_bottom_20percent`. In the plot of the side chains, Gly has the value of its backbone, marked by an open circle; in the table it stays empty. With several protein chains, each has its own: `plddt_mean_A`, `plddt_mean_B`, and so on. [What they show](../results.md#plddt).

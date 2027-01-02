@@ -190,6 +190,16 @@ The backbone O counts only in the first set. Ligands, ions and hydrogens are ign
 
 **Limits.** The dotted lines of the plots, at 90, 70 and 50, are those of the [AlphaFold Protein Structure Database](https://alphafold.ebi.ac.uk): very high confidence above 90, high from 70, low from 50, and very low below 50. Residues whose mean **or** median is below 50 are proposed for `--exclude`, once by the backbone and once by the side chain. In the second proposal, Gly is judged by its backbone, so that it does not leave gaps in a disordered part.
 
+### Best and worst ranked models
+
+The 20% of the models that AlphaFold 3 ranks best are compared with the 20% that it ranks worst, by the RMSF and the mean pLDDT of their backbone (N, CA, C). The rank is the one that `af3_ensemble_sort.py` puts in the names. If the names have none, it comes from the `ranking_score`.
+
+**The core** is the part of the backbone that hardly moves. It is found with **all** the models, by the same method as `af3_ensemble_dedup.py --suggest rmsf`: the models are superposed on their backbone atoms, the residue with the highest RMSF is dropped, and the rest is superposed again, until every residue left has an RMSF below `--core-cutoff` (0.5 Å). A higher value gives a larger core. In the example, values from 0.5 to 1.5 Å give 104 to 117 residues.
+
+**The RMSF** of a residue is the square root of the mean squared distance of its N, CA and C atoms to their mean positions. Each group is superposed on the core, and compared with **its own** mean structure. So the RMSF tells how much the models of a group differ from each other, not how far one group is from the other.
+
+With several protein chains, each chain has its own core and is superposed by itself. The movement of a chain relative to the others is then not seen.
+
 ## Frequencies and comparisons
 
 An interaction counts once per model, however many atoms take part. Its **frequency** is the percentage of models that have it.

@@ -54,6 +54,7 @@
 #out = "phipsi_out"
 
 [plddt]
+#core-cutoff = 0.5              # A, highest backbone RMSF in the core, on which the models are superposed
 #out = "plddt_out"
 
 [dedup]
