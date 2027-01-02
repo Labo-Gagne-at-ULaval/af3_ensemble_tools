@@ -245,6 +245,7 @@ Two models can be within 0.3 Å and still differ by a hydrogen bond. These optio
 
 - **`--keep-interactions`**: the interactions measured by the other programs. Each must be formed in one kept model, and not formed in another, if the ensemble has both.
 - **`--phipsi 90`**: backbone states. Each residue of each model must have a kept model within 90° for φ and for ψ.
+- **`--phipsi-joint 30`**: combinations of backbone states. Each model must have one kept model within 30° for φ and for ψ, at all the measured residues at once.
 - **`--contacts`**: contacts between side chains (4.5 Å) and hydrogen bonds (3.5 Å, with angles above 90°, without hydrogens). It needs no other program, but its definitions are simpler than those above.
 
 By default even a state seen in a single model is kept, because how often AlphaFold 3 shows a state says little about its importance. `--interaction-min-count` and `--contact-min-count` change this.
@@ -259,6 +260,7 @@ All scores except the phi/psi coverage rest on the similarity of two models, exp
 - **Evenness:** how evenly the kept models share the diversity of their set, from 0 to 1.
 - **Vendi score** [[16](#references)]: the effective number of different models, from the eigenvalues of the similarity matrix. It runs from 1 (all identical) to the number of models (all different). Every model counts equally, so crowding lowers it.
 - **Phi/psi coverage:** at each residue, the distance between two models is the larger of their φ and ψ differences, taken around the circle (0 to 180°). The *maximum distance* is the largest distance from a model of the full ensemble to its nearest kept one. It is the covering radius of the kept models, and also the Hausdorff distance between the two ensembles, as one is part of the other. The *coverage* is the percentage of all models, kept ones included, that have a kept one within 5°, 10° and 20°. `--phipsi` uses the same distance, so its value is an upper limit of the maximum distance at the measured residues.
+- **Phi/psi combinations:** the same, when one kept model must represent several residues. The distance between two models is then the largest φ or ψ difference over these residues: two of them for `phipsi_pairs`, all the measured ones for the value that `--phipsi-joint` limits. The *dihedral RMSD* is √(Σ(Δφ² + Δψ²) / 2N) over the N measured residues, each difference being taken around the circle. It is never larger than the largest difference.
 - **Phi/psi and contact Vendi scores:** the same on backbone angles, residue by residue, and on the contacts and hydrogen bonds that two models share. They use neither the RMSD nor `eps`.
 
 [Reading the results](results.md#the-scores) says what to look for. The exact formulas are in `python af3_ensemble_dedup.py --help`.

@@ -59,6 +59,7 @@ If the `_summary_confidences.json` files of AlphaFold 3 are beside the models, t
 | `--seed N` | seed of the random numbers used by the search |
 | **What is added back** | |
 | `--phipsi DEG` | add back models until each model has a kept one within this many degrees for φ and ψ, at each measured residue. 90 keeps the distinct states, 10 nearly every detail. See [`phipsi_coverage`](../results.md#phipsi_coverage) |
+| `--phipsi-joint DEG` | the same, but one kept model must be within this many degrees at all the measured residues at once, so that no combination of states is lost. 30 is a sensible start, e.g. `--phipsi 10 --phipsi-joint 30`. See [`phipsi_pairs`](../results.md#phipsi_pairs) |
 | `--contacts` | add back lost side-chain contacts and hydrogen bonds, found without the other programs |
 | `--contact-min-count N` | with `--contacts`, ignore states seen in fewer than N models (default 1) |
 | `--interaction-min-count N` | with `--keep-interactions`, ignore what is seen in fewer than N models (default 1) |
@@ -102,10 +103,10 @@ Only interactions between two measured residues are looked at. Make the measurem
 | `members.csv` | what became of each model, and which kept model represents it |
 | `models_metrics.csv` | confidence scores of each kept model and of those that it represents |
 | `interactions.csv` | with `--keep-interactions`: how often each interaction is formed before and after |
-| `added_back.csv` | with `--phipsi`, `--contacts` or `--keep-interactions`: what each added model restores |
+| `added_back.csv` | with `--phipsi`, `--phipsi-joint`, `--contacts` or `--keep-interactions`: what each added model restores |
 | `contacts.csv`, `contact_states.npz` | with `--contacts`: the contacts found, and their state in each model (for numpy) |
-| `rmsf.csv`, `map.csv`, `map_axes.csv`, `phipsi_coverage.csv`, `phipsi_vendi.csv` | the data of each plot |
-| `rmsf`, `map`, `map_axes`, `phipsi_coverage`, `phipsi_vendi` | [the plots](../results.md#the-reduced-ensemble) |
+| `rmsf.csv`, `map.csv`, `map_axes.csv`, `phipsi_coverage.csv`, `phipsi_pairs.csv`, `phipsi_vendi.csv` | the data of each plot |
+| `rmsf`, `map`, `map_axes`, `phipsi_coverage`, `phipsi_pairs`, `phipsi_vendi` | [the plots](../results.md#the-reduced-ensemble) |
 | `run.log` | the date, the command and all that was printed |
 | `report.json` | settings and scores, for other programs |
 | `sweep.csv`, `sweep.json`, `sweep.log`, `sweep` | with `--sweep`, instead of the above. The results of a run in the same folder are left alone |
@@ -119,10 +120,12 @@ If the input is one multi-model `.pdb`, the kept models are written out instead 
 
 | Column | Meaning |
 |---|---|
-| `status` | `shape_set`: kept for its shape. `added_hbonds`, `added_salt_bridges`, `added_hydrophobic`, `added_phipsi`, `added_contacts`, or several joined by `+`: added back for these. `discarded` |
+| `status` | `shape_set`: kept for its shape. `added_hbonds`, `added_salt_bridges`, `added_hydrophobic`, `added_phipsi`, `added_phipsi_joint`, `added_contacts`, or several joined by `+`: added back for these. `discarded` |
 | `represented_by` | the nearest kept model |
 | `measured (A)` | RMSD to it |
 | `clashes` | pairs of non-bonded heavy atoms closer than 2.0 Å |
+| `phipsi_drmsd (deg)` | dihedral RMSD to the kept model that is nearest by this measure: the root mean square of all the φ and ψ differences, over the measured residues. 0 for a kept model |
+| `phipsi_max_distance (deg)` | the same with the largest φ or ψ difference in place of the root mean square. `--phipsi-joint` sets its upper limit |
 
 ### Columns of `phipsi_coverage.csv`
 
@@ -135,6 +138,18 @@ One line per residue, the excluded ones included.
 | `worst_represented_model` | the model at that distance |
 | `percent_within_5deg`, `percent_within_10deg`, `percent_within_20deg` | percentage of all models, kept ones included, that have a kept one within this distance |
 | `n_models_beyond_5deg`, `n_models_beyond_10deg`, `n_models_beyond_20deg` | number of models that do not |
+
+### Columns of `phipsi_pairs.csv`
+
+One line per pair of measured residues whose distance is above 10°, near or far in the sequence, the largest first.
+
+| Column | Meaning |
+|---|---|
+| `residue_1`, `residue_2` | the pair |
+| `max_distance_together (deg)` | the largest φ/ψ distance from a model to its nearest kept one, when the same kept model must represent both residues |
+| `max_distance_alone (deg)` | the same when each residue may have its own kept model, for the worse of the two. When it is much smaller, a combination was lost |
+| `worst_represented_model` | the model at the distance of the pair |
+| `n_models_beyond_5deg`, `n_models_beyond_10deg`, `n_models_beyond_20deg` | number of models without a kept one within this distance for the pair |
 
 ### Columns of `interactions.csv`
 

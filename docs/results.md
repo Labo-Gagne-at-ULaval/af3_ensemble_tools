@@ -298,7 +298,26 @@ Here every model is within 5° of a kept one at most residues. The weakest is Th
 
 Each model counts the same way whether its conformation is common or rare, so a lost conformation shows even if few models had it. The entropy and the Vendi score do not show this reliably, because the reduction changes how many models each conformation has.
 
-To lower the peaks, use `--phipsi` with the largest distance that you accept. With `--phipsi 10`, no measured residue is above 10°. The excluded residues are drawn but not corrected. Each residue is judged alone: a lost *combination* of conformations at several residues is not seen.
+To lower the peaks, use `--phipsi` with the largest distance that you accept. With `--phipsi 10`, no measured residue is above 10°. The excluded residues are drawn but not corrected. Each residue is judged alone here. The next plot looks at their combinations.
+
+### `phipsi_pairs`
+
+![Combinations of two residues](images/dedup_phipsi_pairs.png)
+
+*The combinations kept with `--phipsi 10`.*
+
+Two residues can each keep all their conformations and still lose a combination of them. If A and B both exist in α and β, keeping only the models α-α and β-β loses α-β and β-α. To see this, the same kept model must represent both residues.
+
+- **Map, above the diagonal:** the largest distance from a model to its nearest kept one, for both residues together. **Below:** the worse of the two residues alone. A dark spot above the diagonal with nothing at the same place below it is a lost combination.
+- **Bars:** the pairs with the largest difference between the two. Blue is both residues together, and the orange dot the worse of the two alone.
+
+Here `--phipsi 10` brought every residue within 10°, yet Phe39 and Thr56 together are at 102°. Each of their conformations is kept, but two of the 1000 models have a combination of them that no kept model has.
+
+To keep the combinations, add `--phipsi-joint 30`. Each model then has one kept model within 30° at *all* the measured residues at once, which covers the combinations of two residues, of three, and of more. In this example it keeps 145 models instead of 143. Use a larger limit than for `--phipsi`, because small differences add up over a whole chain. A protein with several flexible regions that move independently has many combinations, and may need many more models.
+
+This keeps the combinations, not how often they occur: compute correlations on the full ensemble.
+
+`members.csv` gives, for each model, this distance over all the measured residues (`phipsi_max_distance`) and its dihedral RMSD (`phipsi_drmsd`) to the nearest kept model. The dihedral RMSD ranks the models well, but it is an average, so a large change at one or two residues gives a small value: 8° for the two models above.
 
 ### `phipsi_vendi`
 
@@ -318,8 +337,9 @@ The effective number of states of φ and ψ for each residue: 1 is rigid, 2 is t
 | Vendi, phi/psi | effective number of backbone states per residue | not lower after than before |
 | Vendi, contacts | effective number of sets of contacts and hydrogen bonds | not lower after than before |
 | phi/psi coverage | largest φ/ψ distance from a model to its nearest kept one, and residues where all models are within 5°, 10° and 20°. Measured residues of the whole ensemble only | no residue far above the others |
+| phi/psi combinations | the same when one kept model must represent all the measured residues, or two of them | few or no models beyond 60° |
 
-The last three do not use the RMSD, so they check the reduction independently.
+The last four do not use the RMSD, so they check the reduction independently.
 
 ### Which model represents which
 
