@@ -36,6 +36,7 @@ All the `.py` files stay in one folder and import each other:
 - `af3_ensemble_plots.py`: draws the plots from the `.csv` files that the measurement programs and the sort wrote.
 - `af3_ensemble_query.py`: looks up and compares results.
 - `af3_ensemble_config.py`: its `parse` replaces `p.parse_args`, and reads `af3_ensemble.toml`.
+- `af3_ensemble_update_config.py`: writes the options in use of an older `af3_ensemble.toml` into the current example. It knows the options from `af3_ensemble_example.toml` only, and turns off those that are not there.
 - `af3_ensemble_all.sh`: runs all the programs. Must work with bash 3.2 (macOS).
 - `chimerax_addh_hbonds.py`: ChimeraX also runs this file, so it must not import the other files at the top.
 - `gui/`: source of `af3_ensemble_query.html`, which **is generated and holds a copy of the scripts**. Never edit it by hand.
@@ -46,6 +47,7 @@ All the `.py` files stay in one folder and import each other:
 |---|---|
 | an option or an output of a program | its docstring and its page in `docs/reference/` |
 | a new option | `af3_ensemble_example.toml`, or `ONE_RUN` in `af3_ensemble_config.py` if it only makes sense for a single run |
+| a line of `af3_ensemble_example.toml` that is removed, or whose explanation or default changes | add the earlier line to `EARLIER` in `af3_ensemble_update_config.py` |
 | the Documentation section of `README.md` (a new page, a new program, a description) | `docs/README.md`, which is a copy of it: [make it again](#documentation) |
 | a definition or a cutoff | `docs/methods.md`, and the values in `docs/results.md` and `docs/tutorial.md` that depend on it |
 | what the page shows or saves (`gui/`) | `docs/gui.md`, and its `docs/images/gui_*.png` |

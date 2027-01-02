@@ -30,6 +30,16 @@ Options from af3_ensemble.toml: start 30, exclude A:194-211, title tLRAT, png tr
 
 [`af3_ensemble_example.toml`](../af3_ensemble_example.toml) lists all the options, with their defaults. Copy it under the name `af3_ensemble.toml`, and remove the `#` in front of those that you want to change.
 
+## After an update of the programs
+
+New versions add options. To have them in a file that you already use, run this in its folder:
+
+```
+python af3_ensemble_update_config.py
+```
+
+Your values and your own comments are kept, the new options are added with a `#`, and the earlier file stays beside as `af3_ensemble.toml.bak`. [Details](reference/af3_ensemble_update_config.md).
+
 ## Writing it
 
 - An option has its command line name, without the dashes: `--salt-cutoff 4.0` becomes `salt-cutoff = 4.0`.
