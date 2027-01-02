@@ -54,6 +54,7 @@
 #out = "phipsi_out"
 
 [plddt]
+#top-bottom = 20                # %, size of the groups of the best and of the worst ranked models; 100: all models, one group
 #core-cutoff = 0.5              # A, highest backbone RMSF in the core, on which the models are superposed
 #out = "plddt_out"
 

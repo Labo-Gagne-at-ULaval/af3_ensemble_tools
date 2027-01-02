@@ -15,11 +15,12 @@ used: ligands, ions and hydrogens are ignored. Each value is given for three set
   3. The ensemble: mean with SD (n - 1), and median with MAD_scaled, of both over the models. MAD_scaled is the median absolute
      deviation x 1.4826, which equals the SD when the values are normally distributed.
   4. Two lists of residues, ready to be given to --exclude of the other programs: those whose mean or median pLDDT of the backbone
-     is below 50, and the same for the side chain, where Gly is judged by its backbone. These are proposals: the program itself
-     leaves out nothing.
-  5. The 20% of the models that AlphaFold 3 ranks best, and the 20% that it ranks worst: RMSF of the backbone (N, CA, C) of each
+     is below 50, and the same for the side chain, where Gly is judged by its backbone. A single residue between two of these
+     is added to the list. These are proposals: the program itself leaves out nothing.
+  5. The 20% of the models that AlphaFold 3 ranks best, and the 20% that it ranks worst (--top-bottom): RMSF of the backbone (N, CA, C) of each
      residue, and mean pLDDT of the backbone. The rank is the one in the names that af3_ensemble_sort.py gives, or else comes from the
-     ranking_score in filename_summary_confidences.json. Without either, or with fewer than 8 models, this part is skipped.
+     ranking_score in filename_summary_confidences.json. Without either, or with fewer than 2 models in a group, this part is skipped.
+     With --top-bottom 100, all the models are one group, and no rank is needed.
      For the RMSF, each group is superposed on the core, and each residue is compared with its mean position in that group.
      The core is found with all the models, as af3_ensemble_dedup.py --suggest rmsf does: superpose the backbones, drop the residue
      with the highest RMSF, and again, until all that are left are below --core-cutoff. Each chain has its own core, and is
@@ -31,9 +32,9 @@ Input : single-model .cif/.pdb files (folder or glob), or one multi-model .pdb.
         All models must hold the same protein heavy atoms in the same order.
 Output: per_model_plddt.csv    one line per model
         per_residue_plddt.csv  one line per residue: mean, SD, median and MAD_scaled over the models
-        top_bottom_20percent.csv  one line per residue: RMSF and mean backbone pLDDT of the best and worst ranked models, core or not
+        top_bottom.csv         one line per residue: RMSF and mean backbone pLDDT of the best and worst ranked models, core or not
         report.json, run.log   settings, statistics of the ensemble, proposed --exclude, and all that the program printed
-        --png, --svg, --pdf add plots: plddt_mean (mean and SD), plddt_median (median and MAD_scaled) and top_bottom_20percent. With several
+        --png, --svg, --pdf add plots: plddt_mean (mean and SD), plddt_median (median and MAD_scaled) and top_bottom. With several
         protein chains, each has its own: plddt_mean_A, plddt_mean_B, ... In the plot of the side chains, Gly has the value of its
         backbone, marked by an open circle.
 Needs : Python 3.9+, numpy, scipy >= 1.9, matplotlib >= 3.5 for the plots, and af3_ensemble_dedup.py, af3_ensemble_hbonds.py and af3_ensemble_plots.py in the same folder
@@ -51,18 +52,18 @@ from af3_ensemble_plots import MAD_SCALE, PLOTS, add_options, check_options, dra
 import numpy as np
 
 PROGRAM = "af3_ensemble_plddt"
-OUTPUTS = ["per_model_plddt.csv", "per_residue_plddt.csv", "top_bottom_20percent.csv", "report.json", "run.log"]
+OUTPUTS = ["per_model_plddt.csv", "per_residue_plddt.csv", "top_bottom.csv", "report.json", "run.log"]
 SETS = ["pLDDT", "backbone_pLDDT", "sidechain_pLDDT"]
 STATISTICS = ["mean", "SD", "median", "MAD_scaled"]
 LOW = 50  # pLDDT below which a residue is proposed for --exclude
-PART = 20  # %, size of the best and of the worst ranked groups; also in the names of the files and columns
 RANKED = re.compile(r".+_(\d{3,})_s-?\d+-\d+(_rs-?\d+_ptm\d+_iptm(\d+|NA)_plddt\d+)?")  # a name given by af3_ensemble_sort.py
 
 
 def outputs(folder):
-    """The files of this program, with the plots that it made there: their names depend on the chains"""
+    """The files of this program, with the plots that it made there: their names depend on the chains. top_bottom_20percent: from an
+    earlier version, only to be cleared"""
     plot = re.compile(f"({'|'.join(PLOTS[PROGRAM])})(_[^.]+)?\\.({'|'.join(FORMATS)})")
-    return OUTPUTS + [f for f in (os.listdir(folder) if os.path.isdir(folder) else []) if plot.fullmatch(f)]
+    return OUTPUTS + ["top_bottom_20percent.csv"] + [f for f in (os.listdir(folder) if os.path.isdir(folder) else []) if plot.fullmatch(f)]
 
 
 def statistics(v):
@@ -96,21 +97,23 @@ def one_chain(ens, chain):
     return part, at
 
 
-def top_bottom(args, ens, names, backbone, low):
-    """The RMSF and the backbone pLDDT of the best and worst ranked models. backbone: pLDDT, models x residues; low: residues proposed
-    for --exclude. Writes the table, and returns what the report says of it"""
-    n, size = len(names), int(len(names) * PART / 100 + .5)
-    print(f"\nBest and worst ranked {PART}% of the models:")
-    ranked = ranking(ens, names)
+def top_bottom(args, ens, names, backbone, lows):
+    """The RMSF and the backbone pLDDT of the best and worst ranked models. backbone: pLDDT, models x residues; lows: the residues
+    proposed for --exclude, by the backbone and by the side chain. Writes the table, and returns what the report says of it"""
+    n, percent = len(names), f"{args.top_bottom:g}"
+    size, everything = int(n * args.top_bottom / 100 + .5), args.top_bottom == 100
+    print("\nRMSF and backbone pLDDT of all the models:" if everything else f"\nBest and worst ranked {percent}% of the models:")
+    ranked = (np.arange(n), None, None) if everything else ranking(ens, names)
     if size < 2 or ranked is None:
         print("  skipped: " + ("there are too few models" if size < 2 else "the models have no rank in their names, and not all have a ranking_score (from filename_summary_confidences.json)"))
         return None
     order, source, score = ranked
-    groups = {"top": order[:size], "bottom": order[-size:]}
-    print(f"  {size} models each, by {source}")
+    groups = {"all": order} if everything else {"top": order[:size], "bottom": order[-size:]}
+    if not everything:
+        print(f"  {size} models each, by {source}" + (f"; {2 * size - n} models are in both groups" if 2 * size > n else ""))
     if score is not None:
         print(f"  ranking_score: top {score[order[0]]:g} to {score[order[size - 1]]:g}, bottom {score[order[-size]]:g} to {score[order[-1]]:g}")
-        tied = [g for g, k in (("top", size), ("bottom", n - size)) if score[order[k - 1]] == score[order[k]]]
+        tied = [g for g, k in (("top", size), ("bottom", n - size)) if 0 < k < n and score[order[k - 1]] == score[order[k]]]
         if tied:
             print(f"  At the limit of the {' and '.join(tied)} group, several models have the same ranking_score; the order of the files decides")
 
@@ -129,17 +132,19 @@ def top_bottom(args, ens, names, backbone, low):
         print(f"  core (N, CA, C; RMSF below {args.core_cutoff:g} A): {ens.ranges(core)}, {len(core)} residues")
     P = {g: backbone[models].mean(0) for g, models in groups.items()}
     inside = np.isin(np.arange(len(ens.res)), list(core))
-    with_rmsf = ~np.isnan(F["top"])
+    with_rmsf = ~np.isnan(next(iter(F.values())))
     print(f"  {'':<8} {'RMSF of the core':>17} {'of the rest':>12} {'backbone_pLDDT':>15}   (means over the residues)")
     for g in groups:
         mean = lambda keep: f"{F[g][keep].mean():.2f} A" if keep.any() else "-"
         print(f"  {g:<8} {mean(inside):>17} {mean(with_rmsf & ~inside):>12} {P[g].mean():>15.2f}")
     yes = lambda v: "yes" if v else "no"
-    write_csv(os.path.join(args.out, "top_bottom_20percent.csv"), ["chain", "number", "residue", f"core_{args.core_cutoff:g}A", f"exclude_backbone_below_{LOW}"]
-              + [f"RMSF_backbone_{g}_{PART}percent" for g in groups] + [f"mean_per_residue_backbone_pLDDT_{g}_{PART}percent" for g in groups],
-              [[*r, yes(i in core), yes(i in low), *(f"{F[g][i]:.3f}" if with_rmsf[i] else "" for g in groups), *(cell(P[g][i]) for g in groups)]
+    label = {g: "all_models" if everything else f"{g}_{percent}percent" for g in groups}
+    write_csv(os.path.join(args.out, "top_bottom.csv"), ["chain", "number", "residue", f"core_{args.core_cutoff:g}A", *(f"exclude_{s}_below_{LOW}" for s in lows)]
+              + [f"RMSF_backbone_{t}" for t in label.values()] + [f"mean_per_residue_backbone_pLDDT_{t}" for t in label.values()],
+              [[*r, yes(i in core), *(yes(i in low) for low in lows.values()), *(f"{F[g][i]:.3f}" if with_rmsf[i] else "" for g in groups), *(cell(P[g][i]) for g in groups)]
                for i, r in enumerate(ens.res)])
-    return {"percent": PART, "n_models": size, "ranked_by": source, "core": ens.ranges(core) or None, **{g: [names[k] for k in models] for g, models in groups.items()}}
+    return {"percent": args.top_bottom, "n_models": size, "ranked_by": source, "core": ens.ranges(core) or None, "columns": label,
+            "models": {g: [names[k] for k in models] for g, models in groups.items()}}
 
 
 def analyse(args):
@@ -181,17 +186,20 @@ def analyse(args):
         print(f"  {s:<16} {mean:>6} ± {sd:<5}  {middle:>6} ± {mad}")
 
     proposed, lows = {}, {}
-    print(f"\nResidues whose mean or median pLDDT is below {LOW}, to be given to the other programs:")
+    print(f"\nResidues whose mean or median pLDDT is below {LOW}, to be given to the other programs (single residues between them added):")
     _, main, side = each
     for s, v in (("backbone", main), ("sidechain", np.where(np.isnan(side[0]), main, side))):  # Gly has no side chain: its backbone decides
-        low = np.where((v[0] < LOW) | (v[2] < LOW))[0]
+        low = (v[0] < LOW) | (v[2] < LOW)
+        chain = np.array([r[0] for r in ens.res])
+        low[1:-1] |= low[:-2] & low[2:] & (chain[:-2] == chain[2:])  # a single residue between two of them
+        low = np.where(low)[0]
         proposed[s], lows[s] = ens.ranges(low) or None, set(low.tolist())
         text = proposed[s] or ""
         print(f"  {s + ' (' + str(len(low)) + ')':<16} " + (f'--exclude "{text}"' if " " in text else f"--exclude {text}" if text else "none"))
     number = f"--start {args.start}" if args.start else f"--offset {args.offset}" if args.offset else ""
     if number and any(proposed.values()):
         print(f"These numbers are those of {number}: give it to the other programs too.")
-    groups = top_bottom(args, ens, names, of_residue[1], lows["backbone"])
+    groups = top_bottom(args, ens, names, of_residue[1], lows)
     save_report(args.out, {"program": PROGRAM, "kind": "ensemble", "n_models": n, "n_seeds": len({s for s in map(seed_of, names) if s}),
                            "settings": {"core_cutoff": args.core_cutoff, "exclude_below": LOW, "mad_scale": MAD_SCALE}, "residues": ens.res,
                            "statistics": {s: {q: round(float(t), 4) if t == t else None for q, t in zip(STATISTICS, v)} for s, v in zip(SETS, whole)},
@@ -205,6 +213,8 @@ def run(argv, log):
     p.add_argument("--overwrite", action="store_true", help="replace the results of an earlier run in the output folder")
     p.add_argument("--only", metavar="WHAT", help="analyse only these models of the input: a folder that holds models of the same names, such as "
                    "dedup_out/models, or a text file with one name per line. A final _H in the names does not matter")
+    p.add_argument("--top-bottom", type=float, default=20, metavar="PERCENT", help="size of the group of the best ranked models, and of that of the worst ranked ones, whose "
+                   "RMSF and backbone pLDDT are given (default 20). 100: all the models, as one group")
     p.add_argument("--core-cutoff", type=float, default=0.5, metavar="A", help="how rigid the core must be, on which the models are superposed for the RMSF: the backbone "
                    "RMSF of each of its residues is below this (default 0.5). Higher: a larger core")
     number = p.add_mutually_exclusive_group()
@@ -215,6 +225,8 @@ def run(argv, log):
     p.add_argument("--threads", type=int, default=min(MAX_THREADS, os.cpu_count() or 1), help=f"processes (default: all cores, {MAX_THREADS} at most)")
     p.set_defaults(compare=None)  # what the shared functions expect
     args = parse(p, argv, "plddt")
+    if not 0 < args.top_bottom <= 100:
+        p.error("--top-bottom must be above 0, and 100 at most")
     if not args.core_cutoff > 0:
         p.error("--core-cutoff must be above 0 A")
     check_options(p, args)

@@ -45,6 +45,6 @@ The plots of these programs are 16:9, the format of slides. The colours are thos
 | | [`phipsi_map`](../results.md#phipsi_map) | the angles along the sequence |
 | | [`phipsi_regions`](../results.md#phipsi_regions) | percentage of models in each region |
 | [`af3_ensemble_plddt.py`](af3_ensemble_plddt.md) | [`plddt_mean`](../results.md#plddt_mean), [`plddt_median`](../results.md#plddt_median) | pLDDT of each residue: all atoms, backbone and side chain |
-| | [`top_bottom_20percent`](../results.md#top_bottom_20percent) | backbone RMSF and pLDDT of the best and worst ranked models |
+| | [`top_bottom`](../results.md#top_bottom) | backbone RMSF and pLDDT of the best and worst ranked models |
 
 With `--compare`: `compare_hbonds`, `compare_residues`, `compare_salt_bridges`, `compare_hydrophobic`, `compare_asa`, `compare_phipsi` and `compare_ramachandran`. See [Comparing two ensembles](../results.md#comparing-two-ensembles).

@@ -188,11 +188,11 @@ The backbone O counts only in the first set. Ligands, ions and hydrogens are ign
 
 **Spread.** The mean is given with the SD (n − 1), and the median with MAD_scaled, the median absolute deviation × 1.4826. This factor makes it equal to the SD when the values are normally distributed. A few unusual models change the mean and the SD, but hardly the median and MAD_scaled.
 
-**Limits.** The dotted lines of the plots, at 90, 70 and 50, are those of the [AlphaFold Protein Structure Database](https://alphafold.ebi.ac.uk): very high confidence above 90, high from 70, low from 50, and very low below 50. Residues whose mean **or** median is below 50 are proposed for `--exclude`, once by the backbone and once by the side chain. In the second proposal, Gly is judged by its backbone, so that it does not leave gaps in a disordered part.
+**Limits.** The dotted lines of the plots, at 90, 70 and 50, are those of the [AlphaFold Protein Structure Database](https://alphafold.ebi.ac.uk): very high confidence above 90, high from 70, low from 50, and very low below 50. Residues whose mean **or** median is below 50 are proposed for `--exclude`, once by the backbone and once by the side chain. In the second proposal, Gly is judged by its backbone, so that it does not leave gaps in a disordered part. For the same reason, a single residue that lies between two proposed ones is proposed too, even if its own pLDDT is 50 or more.
 
 ### Best and worst ranked models
 
-The 20% of the models that AlphaFold 3 ranks best are compared with the 20% that it ranks worst, by the RMSF and the mean pLDDT of their backbone (N, CA, C). The rank is the one that `af3_ensemble_sort.py` puts in the names. If the names have none, it comes from the `ranking_score`.
+The 20% of the models that AlphaFold 3 ranks best are compared with the 20% that it ranks worst (`--top-bottom`), by the RMSF and the mean pLDDT of their backbone (N, CA, C). The rank is the one that `af3_ensemble_sort.py` puts in the names. If the names have none, it comes from the `ranking_score`. Above 50%, some models are in both groups. With 100%, there is one group, of all the models, and no rank is needed.
 
 **The core** is the part of the backbone that hardly moves. It is found with **all** the models, by the same method as `af3_ensemble_dedup.py --suggest rmsf`: the models are superposed on their backbone atoms, the residue with the highest RMSF is dropped, and the rest is superposed again, until every residue left has an RMSF below `--core-cutoff` (0.5 Å). A higher value gives a larger core. In the example, values from 0.5 to 1.5 Å give 104 to 117 residues.
 

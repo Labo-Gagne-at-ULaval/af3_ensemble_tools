@@ -27,7 +27,7 @@ PLOTS = {"af3_ensemble_sort": ["scores"],
                                    "hydrophobic_fingerprint", "compare_salt_bridges", "compare_hydrophobic"],
          "af3_ensemble_asa": ["asa_relative", "asa_raw", "asa_variable", "compare_asa"],
          "af3_ensemble_phipsi": ["phipsi_entropy", "ramachandran", "ramachandran_variable", "phipsi_map", "phipsi_regions", "compare_phipsi", "compare_ramachandran"],
-         "af3_ensemble_plddt": ["plddt_mean", "plddt_median", "top_bottom_20percent"]}  # with several chains, followed by _ and the chain
+         "af3_ensemble_plddt": ["plddt_mean", "plddt_median", "top_bottom"]}  # with several chains, followed by _ and the chain
 
 
 # ---------------------------------------------------------------- the options of the programs
@@ -748,25 +748,27 @@ def plddt(page):
 
 
 def top_bottom(page):
-    """The best and the worst ranked models, for each chain: RMSF with the core, and backbone pLDDT with the residues proposed for --exclude"""
+    """The best and the worst ranked models, or all of them, for each chain: RMSF with the core, and backbone pLDDT with the residues proposed for --exclude"""
     from matplotlib.lines import Line2D
-    table, groups = page.read("top_bottom_20percent.csv"), page.report["top_bottom"]
-    part, cutoff, low = groups["percent"], page.report["settings"]["core_cutoff"], page.report["settings"]["exclude_below"]
-    lines = [("top", BLUE, f"{part}% top-ranked"), ("bottom", VERMILLION, f"{part}% bottom-ranked")]
+    table, groups = page.read("top_bottom.csv"), page.report["top_bottom"]
+    part, cutoff, low = f"{groups['percent']:g}", page.report["settings"]["core_cutoff"], page.report["settings"]["exclude_below"]
+    lines = [(groups["columns"][g], colour, text) for g, colour, text in (("top", BLUE, f"{part}% top-ranked"), ("bottom", VERMILLION, f"{part}% bottom-ranked"), ("all", BLUE, "all models"))
+             if g in groups["columns"]]
+    what = f"All {page.n} models" if "all" in groups["columns"] else f"Top- and bottom-ranked {part}% of {page.n} models ({groups['n_models']} each)"
     marked = lambda start: {page.where(t) for t in table if t[column(table, start)] == "yes"}
-    core, out = marked("core_"), marked("exclude_")
+    core, out = marked("core_"), marked("exclude_backbone_") | marked("exclude_sidechain_")
     for chain in page.chains:
         shown = np.array([k for k, r in enumerate(page.res) if r[0] == chain])
-        fig = page.figure(f"Top- and bottom-ranked {part}% of {page.n} models ({groups['n_models']} each){f', chain {chain}' if len(page.chains) > 1 else ''}: backbone RMSF "
+        fig = page.figure(f"{what}{f', chain {chain}' if len(page.chains) > 1 else ''}: backbone RMSF "
                           f"after superposition on the core, and mean backbone pLDDT (dotted lines: 90, 70 and 50).")
         axes = fig.subplots(2, 1, sharex=True)
         for ax, start, area, idx, title in ((axes[0], "RMSF_backbone", CORE_AREA, core, f"Backbone RMSF (N, CA, C) ; core: RMSF below {cutoff:g} Å over all models"),
-                                            (axes[1], "mean_per_residue_backbone_pLDDT", OUT_AREA, out, f"Mean backbone pLDDT (N, CA, C) ; exclude: mean or median below {low} over all models")):
+                                            (axes[1], "mean_per_residue_backbone_pLDDT", OUT_AREA, out, f"Mean backbone pLDDT (N, CA, C) ; exclude: backbone or side chain below {low} over all models")):
             stretches = runs(idx & set(shown.tolist()))
             for r in stretches:
                 ax.axvspan(r[0] - .5, r[-1] + .5, **area, lw=0, zorder=0)
-            for g, colour, _ in lines:
-                ax.plot(shown, whole(page, table, f"{start}_{g}_{part}percent")[shown], color=colour, lw=1.5)
+            for name, colour, _ in lines:
+                ax.plot(shown, whole(page, table, f"{start}_{name}")[shown], color=colour, lw=1.5)
             page.sequence(ax, shown[0], shown[-1] + 1, label=ax is axes[-1])
             ax.set_title(title, pad=5 + 11 * limits(page, ax, stretches, len(shown)))
         if not core & set(shown.tolist()):
@@ -776,7 +778,7 @@ def top_bottom(page):
             axes[1].axhline(y, color=BLACK, lw=.9, ls=":", alpha=.7, zorder=1)
         axes[1].set_ylabel("pLDDT"); axes[1].set_ylim(30, 100); axes[1].set_yticks([30, 50, 70, 90, 100])
         legend(fig, axes[0], [Line2D([], [], color=c, lw=1.8, label=t) for _, c, t in lines] + [patch(a["color"], t, alpha=a["alpha"]) for a, t in ((CORE_AREA, "core"), (OUT_AREA, "exclude"))])
-        page.save(fig, "top_bottom_20percent" + (f"_{chain}" if len(page.chains) > 1 else ""))
+        page.save(fig, "top_bottom" + (f"_{chain}" if len(page.chains) > 1 else ""))
 
 
 def limits(page, ax, stretches, length):
