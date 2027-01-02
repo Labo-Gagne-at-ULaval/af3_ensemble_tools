@@ -54,6 +54,8 @@ def words(action, name, value, where):
         if not isinstance(value, bool):
             fail("true or false")
         return [f"--{name}" if value else f"--no{name}"]
+    if action.choices == ["true", "false"] and isinstance(value, bool):     # an option that takes true or false as its value
+        value = str(value).lower()
     many = isinstance(action.nargs, int)
     if many and not (isinstance(value, list) and len(value) == action.nargs):
         fail(f"a list of {action.nargs}, such as [\"...\", \"...\"]")

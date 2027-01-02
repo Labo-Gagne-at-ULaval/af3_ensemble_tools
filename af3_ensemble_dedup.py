@@ -2013,8 +2013,11 @@ class Log:
         else:
             self.kept.append(text)
 
-    def open(self, path):
-        self.fh = open(path, "w", encoding="utf-8")
+    def open(self, path, add=False):
+        """add: after what the file already holds, and not instead of it"""
+        self.fh = open(path, "a" if add else "w", encoding="utf-8")
+        if add and self.fh.tell():
+            self.write("\n")
         self.write("".join(self.kept))
 
     def __enter__(self):

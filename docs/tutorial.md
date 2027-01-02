@@ -74,7 +74,7 @@ The commands below are written as if the programs were in the current folder.
 python chimerax_addh_hbonds.py models
 ```
 
-This starts ChimeraX by itself, adds hydrogens to each model without moving the other atoms, and saves the result in `models_H/`. It took about 3 minutes for the 1000 models on a desktop computer. If it is interrupted, the same command resumes it.
+This starts ChimeraX by itself, adds hydrogens to each model without moving the other atoms, and saves the result in `models_H/`. It took about 3 minutes for the 1000 models on a desktop computer. If it is interrupted, the same command resumes it. The exact ChimeraX commands are printed, and kept in `models_H/run.log`.
 
 Only the hydrogen bonds need this step. Skip it, and the hydrogen bond commands below, if they do not interest you.
 
