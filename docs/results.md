@@ -285,6 +285,21 @@ Which residues move along each axis of the map. Here axis 1 of the whole ensembl
 
 How much each residue moves around its mean position, before (black) and after (blue) the reduction, with the pLDDT below. The blue area is the core, which must be flat, and the grey areas are excluded. The kept models move *more* on average, as the many similar models are gone. Residues that move and have a low pLDDT may be uncertain rather than flexible.
 
+### `phipsi_coverage`
+
+![Coverage of the phi and psi angles](images/dedup_phipsi_coverage.png)
+
+What the reduction lost of the backbone conformations, residue by residue. For each model of the full ensemble, the program finds the kept model whose φ and ψ are nearest at that residue.
+
+- **Top:** the largest of these distances, so the model that is worst represented. 0° means that nothing is lost, and above about 60° a whole conformation may be gone.
+- **Bottom:** the percentage of the models that have a kept one within 5°, 10° or 20°. It tells whether a high peak in the top plot comes from one odd model or from many. Look at the scale, which does not start at 0.
+
+Here every model is within 5° of a kept one at most residues. The weakest is Thr56: the worst model is 44° from any kept one, and 99.4% of the models are within 20°.
+
+Each model counts the same way whether its conformation is common or rare, so a lost conformation shows even if few models had it. The entropy and the Vendi score do not show this reliably, because the reduction changes how many models each conformation has.
+
+To lower the peaks, use `--phipsi` with the largest distance that you accept. With `--phipsi 10`, no measured residue is above 10°. The excluded residues are drawn but not corrected. Each residue is judged alone: a lost *combination* of conformations at several residues is not seen.
+
 ### `phipsi_vendi`
 
 ![Effective number of backbone states](images/dedup_phipsi_vendi.png)
@@ -302,8 +317,9 @@ The effective number of states of φ and ψ for each residue: 1 is rigid, 2 is t
 | Vendi, RMSD | effective number of different shapes | per model: close to 1 means little redundancy |
 | Vendi, phi/psi | effective number of backbone states per residue | not lower after than before |
 | Vendi, contacts | effective number of sets of contacts and hydrogen bonds | not lower after than before |
+| phi/psi coverage | largest φ/ψ distance from a model to its nearest kept one, and residues where all models are within 5°, 10° and 20°. Measured residues of the whole ensemble only | no residue far above the others |
 
-The last two do not use the RMSD, so they check the reduction independently.
+The last three do not use the RMSD, so they check the reduction independently.
 
 ### Which model represents which
 

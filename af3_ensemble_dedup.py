@@ -106,7 +106,13 @@ Scores, printed at the end and in report.json
                         apart, each by the same formula with its own term only; its plot shows these two.
   contact Vendi         one for the whole protein: the similarity of two models is the number of side-chain
                         contacts and hydrogen bonds they share, over the number present in either.
-  All are also given for the main group alone (the largest set of models linked by RMSD steps of
+  phi/psi coverage      what the reduction lost of the backbone conformations, whatever the number of models in each. The
+                        distance between two models at a residue is the larger of their phi and psi differences, in degrees. For
+                        each residue: the largest distance from a model of the full ensemble to its nearest kept one (the
+                        Hausdorff distance between the two ensembles), and the percentage of the models that have a kept one within
+                        5, 10 and 20 degrees. --phipsi 10 adds back the fewest models that bring this largest distance to 10 at
+                        most, at all measured residues. Each residue is judged alone, not the combinations of several.
+  All but the coverage are also given for the main group alone (the largest set of models linked by RMSD steps of
   at most --main-group-gap, 1.5 A by default) when some models stand apart from it. Such outsiders are nearly all kept, which
   raises V, and mixing them with the crowded main group lowers J.
   report.json also holds worst_case_loss, the distance from the worst-represented conformer to
@@ -119,8 +125,8 @@ Output: models/ (relative links to the kept files and to their two AlphaFold 3 .
         filename_confidences.json and filename_summary_confidences.json; a multi-model
         .pdb is written out instead), run.log (the command and all it printed), members.csv, added_back.csv
         (with --phipsi, --contacts or --keep-interactions), interactions.csv (with --keep-interactions), report.json, rmsf.csv, map.csv, map_axes.csv
-        (how much each residue contributes to the two axes of the map, in %) and phipsi_vendi.csv, plus the
-        plots rmsf, map, map_axes and phipsi_vendi (PNG by default; --png, --svg and --pdf choose the formats).
+        (how much each residue contributes to the two axes of the map, in %), phipsi_coverage.csv and phipsi_vendi.csv, plus the
+        plots rmsf, map, map_axes, phipsi_coverage and phipsi_vendi (PNG by default; --png, --svg and --pdf choose the formats).
         models_metrics.csv has one line per kept model: how many models it represents (itself included), and its
         ranking_score, pTM, ipTM and fraction_disorder, from filename_summary_confidences.json, and its
         mean pLDDT over the measured residues and the --atoms chosen (from the B-factor column), each with the
@@ -159,8 +165,9 @@ AA = set("ALA ARG ASN ASP CYS GLN GLU GLY HIS ILE LEU LYS MET PHE PRO SER THR TR
 BACKBONE = {"N", "CA", "C", "O", "OXT"}
 ATOMSETS = {"ca": {"CA"}, "backbone": {"N", "CA", "C"}, "bb_extended": {"N", "CA", "C", "O", "CB"}, "heavy": None}
 FORMATS = ["png", "svg", "pdf"]
-PLOTS = ["rmsf", "map", "map_axes", "map_regions", "phipsi_vendi"]
-OUTPUTS = ["members.csv", "added_back.csv", "interactions.csv", "contacts.csv", "contact_states.npz", "rmsf.csv", "map.csv", "map_axes.csv", "map_regions.csv", "phipsi_vendi.csv", "windows.csv", "models_metrics.csv", "run.log", "report.json"] + \
+PLOTS = ["rmsf", "map", "map_axes", "map_regions", "phipsi_coverage", "phipsi_vendi"]
+COVERAGE = 5, 10, 20  # degrees: the phi/psi coverage is the share of the models that have a kept one within these
+OUTPUTS = ["members.csv", "added_back.csv", "interactions.csv", "contacts.csv", "contact_states.npz", "rmsf.csv", "map.csv", "map_axes.csv", "map_regions.csv", "phipsi_coverage.csv", "phipsi_vendi.csv", "windows.csv", "models_metrics.csv", "run.log", "report.json"] + \
           [f"{n}.{e}" for n in PLOTS for e in FORMATS]
 SWEEP_OUTPUTS = ["sweep.csv", "sweep.json", "sweep.log"] + [f"{n}.{e}" for n in ("sweep", "sweep_vendi") for e in FORMATS]  # sweep_vendi: from earlier versions, only to be cleared
 SUGGEST_PDF, SUGGEST_LOG = SUGGEST_OUTPUTS = ["suggest_rmsf.pdf", "suggest_rmsf.log"]
@@ -965,6 +972,20 @@ def phipsi_rows(ang, residues, theta, S, threads=1):
     return (np.vstack([f[0] for _, f in found]) if found else np.zeros((0, len(ang)), bool)), [i for i, f in found for _ in f[0]]
 
 
+def phipsi_coverage(ang, S, threads=1):
+    """Residues x models: the distance in degrees from each model to the nearest of the kept models S, at each residue.
+    The distance is the larger of the phi and psi differences, as for --phipsi, so the highest of a residue is the Hausdorff
+    distance between the full and the reduced ensembles. nan where neither angle exists."""
+    def one(i):
+        a = ang[:, i][:, ~np.isnan(ang[:, i]).any(0)]
+        if not a.shape[1]:
+            return np.full(len(ang), np.nan)
+        d = np.abs(a[:, None] - a[S][None])
+        return np.minimum(d, 360 - d).max(-1).min(1)
+
+    return np.array(tmap(one, range(ang.shape[1]), threads))
+
+
 def contact_states(ens, residues, hb=3.5, cut=4.5, sep=3, threads=1):
     """dict (i, j) -> one state per model, a mask of the bits above: 0 apart, CONTACT when side-chain heavy
     atoms lie within cut, SC_HBOND for a hydrogen bond involving a side chain, BB_HBOND for a backbone N-H...O=C
@@ -1539,6 +1560,74 @@ def plot_phipsi_vendi(paths, ens, residues, counted, panels, core, flex, excl, w
             fig.savefig(path, dpi=300)
 
 
+def label_peaks(ax, x, y, names, above):
+    """Write the names of the highest peaks beside them, highest first, wherever there is room"""
+    lo, hi = ax.get_xlim()
+    tall = ax.get_ylim()[1] * .065
+    taken = []
+    for i in sorted(np.where(y > above)[0], key=lambda i: -y[i]):
+        wide = (hi - lo) * .0085 * len(names[i])
+        gap = (hi - lo) * .005
+        for x0, y0, ha in ((x[i] + gap, y[i] - tall / 2, "left"), (x[i] - gap - wide, y[i] - tall / 2, "right"), (x[i] - wide / 2, y[i] + tall * .35, "center")):
+            x1, y1 = x0 + wide, y0 + tall
+            if x0 < lo or x1 > hi or any(x0 < b[2] and b[0] < x1 and y0 < b[3] and b[1] < y1 for b in taken) \
+                    or any(x0 - gap / 2 < x[j] < x1 + gap / 2 and y[j] > y0 for j in range(len(x)) if j != i):
+                continue
+            ax.text({"left": x0, "right": x1, "center": x[i]}[ha], y0 + tall / 2, names[i], ha=ha, va="center", fontsize=9)
+            taken.append((x0, y0, x1, y1))
+            break
+
+
+def plot_phipsi_coverage(paths, ens, far, kept, core, flex, excl, page=None):
+    """far: from phipsi_coverage; kept: number of models kept"""
+    import matplotlib
+    from matplotlib.figure import Figure
+    with matplotlib.rc_context(STYLE):
+        fig = Figure(figsize=SCREEN, layout="constrained")
+        ax = fig.subplots(2, 1, sharex=True)
+        here = np.where(~np.isnan(far).any(1))[0]
+        top, n = far[here].max(1), far.shape[1]
+        for a in ax:
+            for idx, colour, label in ((core, CORE_AREA, "core (fitted)"), ([i for q in flex for i in q], LOOP_AREA, "flexible loop"),
+                                       (excl, OUT_AREA, "excluded")):
+                for t, q in enumerate(runs(idx)):
+                    a.axvspan(q[0] - .5, q[-1] + .5, **colour, lw=0, zorder=0, label=label if t == 0 else None)
+            a.grid(axis="y", color="0.85", lw=.6)
+            a.set_axisbelow(True)
+        ax[0].set_xlim(here[0] - 1.5, here[-1] + 1.5)
+        ax[0].vlines(here, 0, top, color=BLUE, lw=1.5)
+        ax[0].plot(here, top, ls="none", marker="o", ms=3.5, color=BLUE)
+        ax[0].set_ylim(0, max(10, top.max() * 1.12))
+        label_peaks(ax[0], here, top, [f"{ens.res[i][2].title()}{ens.label(i)}" for i in here], max(COVERAGE[1], 2 * np.median(top)))
+        ax[0].set_ylabel("Maximum distance (°)")
+        ax[0].set_title("Worst represented model: largest φ/ψ distance from a model to its nearest kept one")
+        least = 100.
+        for limit, colour, mark in zip(COVERAGE[::-1], (BLACK, ORANGE, BLUE), "^so"):
+            share = np.full(len(ens.res), np.nan)
+            share[here] = 100 * (far[here] <= limit).mean(1)
+            least = min(least, np.nanmin(share))
+            breaks = [i for i in range(1, len(ens.res)) if ens.res[i][0] != ens.res[i - 1][0]]
+            ax[1].plot(np.insert(np.arange(len(share), dtype=float), breaks, np.nan), np.insert(share, breaks, np.nan), color=colour, lw=1)
+            low = np.where(share < 100)[0]
+            ax[1].plot(low, share[low], ls="none", marker=mark, ms=5, color=colour)
+            ax[1].plot([], [], color=colour, lw=1, marker=mark, ms=5, label=f"within {limit}°")
+        span = max(1., 100 - least)
+        ax[1].set_ylim(max(-2., 100 - 1.1 * span), 100 + .04 * span)
+        ax[1].set_ylabel("Models represented (%)")
+        ax[1].set_title("Coverage: models that have a kept one within " + ", ".join(f"{q}°" for q in COVERAGE[:-1]) + f" or {COVERAGE[-1]}° (markers where below 100%" + ("; the axis does not start at 0)" if least > 10 else ")"))
+        page_title(fig, page, f"φ/ψ coverage: {kept} of {n} models kept")
+        num = [int(re.sub(r"[A-Za-z]", "", q[1])) for q in ens.res]
+        step = next(q for q in (5, 10, 20, 50, 100, 200, 500, 1000) if len(here) / q <= 20 or q == 1000)
+        t = [i for i in here if num[i] % step == 0]
+        ax[1].set_xticks(t)
+        ax[1].set_xticklabels([ens.label(i) for i in t])
+        ax[1].set_xlabel("Residue")
+        lines, names = ax[1].get_legend_handles_labels()
+        fig.legend(lines, names, loc="outside lower center", ncols=6) if matplotlib.__version_info__ >= (3, 7) else ax[1].legend(lines, names)
+        for path in paths:
+            fig.savefig(path, dpi=300)
+
+
 def sweep_panels(fixed, width):
     """The panels of the left and right halves of the sweep plot: title, column of the kept models, how the axis is drawn, column of the full ensemble"""
     return [("Models kept", 0, "count", None),
@@ -1862,7 +1951,8 @@ def run(argv, log):
                         "minimax: a minimax-linkage tree cut at the threshold. See the description above for all three")
     p.add_argument("--window", type=int, default=0, help="also compare sliding windows of this many measured residues, each refitted (0 = off)")
     p.add_argument("--eps-window", type=float, default=1.0)
-    p.add_argument("--phipsi", type=float, metavar="DEG", help="add back lost phi/psi states; 90 is a sensible start")
+    p.add_argument("--phipsi", type=float, metavar="DEG", help="add back lost phi/psi states: each model then has a kept one within this many degrees "
+                   "for phi and for psi, at each measured residue. 90 keeps the distinct states, 10 nearly every detail")
     p.add_argument("--contacts", action="store_true", help="add back lost side-chain contacts and hydrogen bonds, "
                    "backbone-to-backbone hydrogen bonds included")
     p.add_argument("--keep-interactions", metavar="FOLDER", help="add back models so that no measured hydrogen bond, salt bridge or hydrophobic interaction is lost. "
@@ -2193,6 +2283,14 @@ def run(argv, log):
         m.update(vendi_phipsi=float(prof[4][local.counted].mean()), vendi_phipsi_full_ensemble=float(prof[3][local.counted].mean()),
                  vendi_per_model=m["vendi"] / prof[2], vendi_per_model_full_ensemble=m["vendi_full_ensemble"] / prof[1], vendi_contacts=contact[2 * t + 1], vendi_contacts_full_ensemble=contact[2 * t])
     print(f"reduced ensemble: {len(final)} of {n} models")
+    far = phipsi_coverage(ang, final, a.threads)
+    worst = far.max(1)  # nan where neither angle exists
+    inside = np.array([i for i in sorted(measured) if not np.isnan(worst[i])], int)
+    coverage = None
+    if len(inside):
+        coverage = dict(max_distance_deg=worst[inside].max(), max_distance_residue=ens.label(inside[worst[inside].argmax()]), median_of_max_distance_deg=np.median(worst[inside]),
+                        measured_residues=len(inside), **{f"residues_fully_covered_{q}deg": int((worst[inside] <= q).sum()) for q in COVERAGE},
+                        **{f"lowest_percent_within_{q}deg": 100 * (far[inside] <= q).mean(1).min() for q in COVERAGE})
 
     # ---- output
     clear_out(a.out)
@@ -2201,7 +2299,7 @@ def run(argv, log):
     with open(os.path.join(a.out, "report.json"), "w") as fh:
         json.dump(dict(settings=vars(a), core=ens.ranges(core), measured=ens.ranges(measured), flex_loops=[ens.ranges(r) for r in flex],
                        core_not_measured=ens.ranges(core - measured), excluded=ens.ranges(excl),
-                       best_model=None if top is None else ens.names[top], lower_bound=lb, shape_set=sc, final_set=fsc, main_group=msc, notes=why), fh, indent=1, default=float)
+                       best_model=None if top is None else ens.names[top], lower_bound=lb, shape_set=sc, final_set=fsc, main_group=msc, phipsi_coverage=coverage, notes=why), fh, indent=1, default=float)
     log.open(os.path.join(a.out, "run.log"))
     os.makedirs(os.path.join(a.out, "models"))
     if ens.blocks:
@@ -2274,6 +2372,12 @@ def run(argv, log):
         w.writerow(["chain", "residue", "name", "role", "rmsf_all (A)", "rmsf_kept (A)", "plddt_all", "plddt_kept"])
         for i, (c, q, r) in enumerate(ens.res):
             w.writerow([c, q, r, role(i), f"{fa[i]:.3f}", f"{fk[i]:.3f}"] + (["NA"] * 2 if pa is None else [f"{pa[i]:.2f}", f"{pk[i]:.2f}"]))
+    with open(os.path.join(a.out, "phipsi_coverage.csv"), "w", newline="") as fh:
+        w = csv.writer(fh)
+        w.writerow(["chain", "residue", "name", "role", "max_distance (deg)", "worst_represented_model"] + [f"percent_within_{q}deg" for q in COVERAGE] + [f"n_models_beyond_{q}deg" for q in COVERAGE])
+        for i, v in enumerate(far):
+            w.writerow([*ens.res[i], role(i)] + ([""] * (2 + 2 * len(COVERAGE)) if np.isnan(worst[i]) else
+                       [f"{worst[i]:.2f}", ens.names[v.argmax()]] + [f"{100 * (v <= q).mean():.1f}" for q in COVERAGE] + [int((v > q).sum()) for q in COVERAGE]))
     with open(os.path.join(a.out, "phipsi_vendi.csv"), "w", newline="") as fh:
         w = csv.writer(fh)
         w.writerow(["chain", "residue", "name", "role"] + [f"{x}{y}" for y in ["", "_main_group"][:1 + split] for x in ("vendi_before", "vendi_kept")]
@@ -2328,10 +2432,12 @@ def run(argv, log):
                          {"ptm": "pTM", "iptm": "ipTM", "plddt": "pLDDT"}.get(a.prefer_rank, a.prefer_rank), a.title,
                          [*map(ens.ranges, regions), f"Largest movement of each region, after fitting on the core ({ATOM_LABEL[a.atoms]})"])
             plot_axes(out_paths("map_axes"), ens, [(f"{t} ({mask.sum()})", q, v) for (t, mask, _, q), v in zip(panels, axes)], core, flex, excl, a.atoms, a.title)
+            if not np.isnan(worst).all():
+                plot_phipsi_coverage(out_paths("phipsi_coverage"), ens, far, len(final), core, flex, excl, a.title)
             plot_phipsi_vendi(out_paths("phipsi_vendi"), ens, local.residues, local.counted,
                               [(*q[:3], b, k) for q, b, k in zip(profiles, apart[::2], apart[1::2])], core, flex, excl, a.vendi_width, a.title)
         except ImportError:
-            print("matplotlib is not installed: the plots were skipped (their data are in rmsf.csv, map.csv, map_axes.csv and phipsi_vendi.csv)")
+            print("matplotlib is not installed: the plots were skipped (their data are in rmsf.csv, map.csv, map_axes.csv, phipsi_coverage.csv and phipsi_vendi.csv)")
     line = lambda m: f"diversity retained {m['diversity_retained_V']:.0%}, evenness {m['evenness_J']:.2f}"
     print(line(fsc))
     if msc:
@@ -2340,6 +2446,13 @@ def run(argv, log):
     for name, m in [("all models", fsc)] + ([("main group", msc["final_set"])] if msc else []):
         print(f"  {name:11s} RMSD {m['vendi_full_ensemble']:.1f} -> {m['vendi']:.1f} ({m['vendi_per_model_full_ensemble']:.2f} -> {m['vendi_per_model']:.2f} per model), phi/psi per residue {m['vendi_phipsi_full_ensemble']:.3f} -> "
               f"{m['vendi_phipsi']:.3f}, contacts {m['vendi_contacts_full_ensemble']:.2f} -> {m['vendi_contacts']:.2f}")
+    if coverage:
+        print(f"phi/psi coverage of the {len(inside)} measured residues (distance from each model to its nearest kept one)")
+        peaks = sorted(inside, key=lambda i: -worst[i])[:5]
+        print(f"  maximum distance    median {coverage['median_of_max_distance_deg']:.1f} deg; highest " + ", ".join(f"{worst[i]:.1f} at {ens.res[i][2]} {ens.label(i)}" for i in peaks))
+        for q in COVERAGE:
+            print(f"  within {q:2d} deg       all models at {coverage[f'residues_fully_covered_{q}deg']} residues; at least {coverage[f'lowest_percent_within_{q}deg']:.1f}% of them at the others" if coverage[f'residues_fully_covered_{q}deg'] < len(inside)
+                  else f"  within {q:2d} deg       all models at all residues")
     print(f"written to {a.out}/")
     lap("scores, files and plots")
     print(f"time {clock[-1] - clock[0]:.1f} s with {a.threads} thread{'s' * (a.threads > 1)}: " + ", ".join(f"{k} {v:.1f}" for k, v in spent))

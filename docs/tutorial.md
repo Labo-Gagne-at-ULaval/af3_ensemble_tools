@@ -187,11 +187,18 @@ reduced ensemble: 144 of 1000 models
 models/: links to 144 models and 288 .json files
 check: 8 kept models have non-bonded heavy atoms closer than 2.0 A (see members.csv)
 diversity retained 99%, evenness 0.42
+...
+phi/psi coverage of the 141 measured residues (distance from each model to its nearest kept one)
+  maximum distance    median 1.5 deg; highest 43.9 at THR 56, 12.6 at ARG 55, 11.5 at HIS 57, 10.5 at GLN 89, 9.8 at SER 38
+  within  5 deg       all models at 126 residues; at least 96.8% of them at the others
+  within 10 deg       all models at 137 residues; at least 98.6% of them at the others
+  within 20 deg       all models at 140 residues; at least 99.4% of them at the others
 ```
 
 - **shape set:** 132 models are enough for each of the 1000 to lie within 0.3 Å of a kept one. No selection could do it with fewer than 124. The number can differ by a few from that of the sweep, which spends less time on each threshold.
 - **lost, then added back:** 15 interaction states were seen in none of these 132 models, so 12 more were added.
 - **check:** 8 kept models have a steric clash. They are kept, because the program never judges the quality of a model, but look at them before you use them for something else.
+- **phi/psi coverage:** at 137 of the 141 residues, each of the 1000 models has a kept one within 10° for φ and ψ. Only Thr56 has models farther than 20°. Adding `--phipsi 10` to the command would bring back the models needed to have all residues within 10°. See [`phipsi_coverage`](results.md#phipsi_coverage).
 
 The kept models are in `reduced/models/`, as links to the originals.
 
