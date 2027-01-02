@@ -756,13 +756,15 @@ def top_bottom(page):
              if g in groups["columns"]]
     what = f"All {page.n} models" if "all" in groups["columns"] else f"Top- and bottom-ranked {part}% of {page.n} models ({groups['n_models']} each)"
     marked = lambda start: {page.where(t) for t in table if t[column(table, start)] == "yes"}
+    top = page.report["settings"]["rmsf_max"]
     core, out = marked("core_"), marked("exclude_backbone_") | marked("exclude_sidechain_")
     for chain in page.chains:
         shown = np.array([k for k, r in enumerate(page.res) if r[0] == chain])
+        cut = top and any(np.nanmax(whole(page, table, f"RMSF_backbone_{name}")[shown], initial=0) > top for name, *_ in lines)
         fig = page.figure(f"{what}{f', chain {chain}' if len(page.chains) > 1 else ''}: backbone RMSF "
                           f"after superposition on the core, and mean backbone pLDDT (dotted lines: 90, 70 and 50).")
         axes = fig.subplots(2, 1, sharex=True)
-        for ax, start, area, idx, title in ((axes[0], "RMSF_backbone", CORE_AREA, core, f"Backbone RMSF (N, CA, C) ; core: RMSF below {cutoff:g} Å over all models"),
+        for ax, start, area, idx, title in ((axes[0], "RMSF_backbone", CORE_AREA, core, f"Backbone RMSF (N, CA, C) ; core: RMSF below {cutoff:g} Å over all models" + (f" ; values above {top:g} Å are cut" if cut else "")),
                                             (axes[1], "mean_per_residue_backbone_pLDDT", OUT_AREA, out, f"Mean backbone pLDDT (N, CA, C) ; exclude: backbone or side chain below {low} over all models")):
             stretches = runs(idx & set(shown.tolist()))
             for r in stretches:
@@ -773,7 +775,7 @@ def top_bottom(page):
             ax.set_title(title, pad=5 + 11 * limits(page, ax, stretches, len(shown)))
         if not core & set(shown.tolist()):
             axes[0].text(.5, .5, "no core found", transform=axes[0].transAxes, ha="center", va="center")
-        axes[0].set_ylabel("RMSF (Å)"); axes[0].set_ylim(bottom=0); grid(axes[0], "y")
+        axes[0].set_ylabel("RMSF (Å)"); axes[0].set_ylim(0, top); grid(axes[0], "y")
         for y in (90, 70, 50):
             axes[1].axhline(y, color=BLACK, lw=.9, ls=":", alpha=.7, zorder=1)
         axes[1].set_ylabel("pLDDT"); axes[1].set_ylim(30, 100); axes[1].set_yticks([30, 50, 70, 90, 100])

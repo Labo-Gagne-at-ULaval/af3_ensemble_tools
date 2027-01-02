@@ -24,6 +24,7 @@ To compare the best and worst ranked models, their rank must be known. It is rea
 | `--only WHAT` | analyse only these models: a folder that holds models of the same names, such as `reduced/models`, or a text file with one name per line. A final `_H` in the names does not matter |
 | `--top-bottom PERCENT` | size of the group of the best ranked models, and of that of the worst ranked ones (default 20). With `100`, all the models are one group, and each plot has a single curve |
 | `--core-cutoff A` | how rigid the core must be, on which the models are superposed for the RMSF (default 0.5 Å). A higher value gives a larger core |
+| `--rmsf-max A` | top of the RMSF axis in the `top_bottom` plot, e.g. `10`. Give the same value to several runs to compare their plots. Higher values are cut, and the plot says so. Without this option, the axis fits the values |
 | `--start N` | number given to residue 1 of the files, for all output. `25` renumbers chain A only, `A:25,B:3` the chains named |
 | `--offset N` | instead of `--start`: added to the residue numbers of all chains. `--start 25` does the same as `--offset 24` |
 | `--png`, `--svg`, `--pdf` | write the plots in this format; several can be given. Without them there are no plots |
