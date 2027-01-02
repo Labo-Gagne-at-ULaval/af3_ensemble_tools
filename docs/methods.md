@@ -58,7 +58,7 @@ The printed summary says which case applies. The example is a single chain, so i
 
 ## Hydrogens
 
-AlphaFold 3 gives no hydrogens. `chimerax_addh_hbonds.py` adds them with the `addh` command of UCSF ChimeraX [[2](#references)], which takes the hydrogen bonds into account to orient them. Heavy atoms are not moved. Ions are removed first, because `addh` can leave out hydrogens near a metal.
+AlphaFold 3 gives no hydrogens. `chimerax_addh_hbonds.py` adds them with the `addh` command of UCSF ChimeraX [[2](#references)], which takes the hydrogen bonds into account to orient them. Heavy atoms are not moved. Ions are removed first, because `addh` can leave out hydrogens near a metal. The other settings of `addh` are its defaults, unless you [change them](reference/chimerax_addh_hbonds.md#options-of-the-addh-command).
 
 **The bonds to hydrogen must have their nuclear length**, N–H about 1.01 Å. The limits of Mills & Dean were made for these lengths, and ChimeraX uses them. Reduce [[3](#references)] and Reduce2 use shorter ones by default (N–H 0.86 Å, the centre of the electron cloud), with which hydrogen bonds are missed. The programs do not correct the lengths. If you use Reduce or Reduce2, ask for nuclear lengths, with `-Nuclear` or `use_neutron_distances=True`:
 
