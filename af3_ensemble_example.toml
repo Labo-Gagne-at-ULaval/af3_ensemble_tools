@@ -74,6 +74,7 @@
 #time-limit = 10                # s
 #seed = 0
 #phipsi = 90                    # example: add back lost backbone states (10 keeps nearly every detail)
+#phipsi_joint = 30              # example: add back lost combinations of backbone states, over all the measured residues
 #contacts = false               # true: add back lost side-chain contacts and hydrogen bonds
 #contact-min-count = 1
 #keep-interactions = "results_full" # example: add back models so that no measured interaction is lost

@@ -53,8 +53,11 @@ Best model and preference (--prefer-rank)
   and separated. Afterwards kept models are swapped for better ranked ones wherever the size, the coverage
   and the separation all survive. --prefer-rank none turns both off. Sweeps do the same.
 
-Models added back (--phipsi, --contacts)
-  The fewest models that restore all the lost states are found for the three kinds together: phi/psi, contacts
+Models added back (--phipsi, --phipsi-joint, --contacts)
+  --phipsi looks at one residue at a time, and may use a different kept model for each. --phipsi-joint asks for one kept model
+  that is within its limit at all the measured residues at once, so that no combination of states is lost, be it of two residues or more, near
+  or far in the sequence. It needs a larger limit, e.g. --phipsi 10 --phipsi-joint 30.
+  The fewest models that restore all the lost states are found for all kinds together: phi/psi, phi/psi combinations, contacts
   and hydrogen bonds. Each added model is then labelled by the kind of the states that it alone restores, or
   by several kinds, e.g. added_phipsi+hbonds, when it is needed for each of them. The lost state of a residue
   pair counts as a hydrogen-bond state when no kept model has the same hydrogen bonding there (a bond formed,
@@ -111,7 +114,11 @@ Scores, printed at the end and in report.json
                         each residue: the largest distance from a model of the full ensemble to its nearest kept one (the
                         Hausdorff distance between the two ensembles), and the percentage of the models that have a kept one within
                         5, 10 and 20 degrees. --phipsi 10 adds back the fewest models that bring this largest distance to 10 at
-                        most, at all measured residues. Each residue is judged alone, not the combinations of several.
+                        most, at all measured residues. Each residue is judged alone.
+  phi/psi combinations  the same when one kept model must represent several residues. For all the measured residues at once: the
+                        largest distance, the number of models beyond 20, 30 and 60 degrees, and the largest dRMSD, the root mean square of all
+                        the phi and psi differences. members.csv has both for each model. For two residues: phipsi_pairs.csv lists
+                        the pairs above 10 degrees, and its plot shows all of them and those that are less well kept than their residues.
   All but the coverage are also given for the main group alone (the largest set of models linked by RMSD steps of
   at most --main-group-gap, 1.5 A by default) when some models stand apart from it. Such outsiders are nearly all kept, which
   raises V, and mixing them with the crowded main group lowers J.
@@ -124,9 +131,9 @@ Input : single-model .cif/.pdb files (folder or glob), or one multi-model .pdb.
 Output: models/ (relative links to the kept files and to their two AlphaFold 3 .json files,
         filename_confidences.json and filename_summary_confidences.json; a multi-model
         .pdb is written out instead), run.log (the command and all it printed), members.csv, added_back.csv
-        (with --phipsi, --contacts or --keep-interactions), interactions.csv (with --keep-interactions), report.json, rmsf.csv, map.csv, map_axes.csv
-        (how much each residue contributes to the two axes of the map, in %), phipsi_coverage.csv and phipsi_vendi.csv, plus the
-        plots rmsf, map, map_axes, phipsi_coverage and phipsi_vendi (PNG by default; --png, --svg and --pdf choose the formats).
+        (with --phipsi, --phipsi-joint, --contacts or --keep-interactions), interactions.csv (with --keep-interactions), report.json, rmsf.csv, map.csv, map_axes.csv
+        (how much each residue contributes to the two axes of the map, in %), phipsi_coverage.csv, phipsi_pairs.csv and phipsi_vendi.csv, plus the
+        plots rmsf, map, map_axes, phipsi_coverage, phipsi_pairs and phipsi_vendi (PNG by default; --png, --svg and --pdf choose the formats).
         models_metrics.csv has one line per kept model: how many models it represents (itself included), and its
         ranking_score, pTM, ipTM and fraction_disorder, from filename_summary_confidences.json, and its
         mean pLDDT over the measured residues and the --atoms chosen (from the B-factor column), each with the
@@ -165,9 +172,10 @@ AA = set("ALA ARG ASN ASP CYS GLN GLU GLY HIS ILE LEU LYS MET PHE PRO SER THR TR
 BACKBONE = {"N", "CA", "C", "O", "OXT"}
 ATOMSETS = {"ca": {"CA"}, "backbone": {"N", "CA", "C"}, "bb_extended": {"N", "CA", "C", "O", "CB"}, "heavy": None}
 FORMATS = ["png", "svg", "pdf"]
-PLOTS = ["rmsf", "map", "map_axes", "map_regions", "phipsi_coverage", "phipsi_vendi"]
+PLOTS = ["rmsf", "map", "map_axes", "map_regions", "phipsi_coverage", "phipsi_pairs", "phipsi_vendi"]
 COVERAGE = 5, 10, 20  # degrees: the phi/psi coverage is the share of the models that have a kept one within these
-OUTPUTS = ["members.csv", "added_back.csv", "interactions.csv", "contacts.csv", "contact_states.npz", "rmsf.csv", "map.csv", "map_axes.csv", "map_regions.csv", "phipsi_coverage.csv", "phipsi_vendi.csv", "windows.csv", "models_metrics.csv", "run.log", "report.json"] + \
+CHAIN = 20, 30, 60  # the same for all the measured residues at once, which small differences make larger
+OUTPUTS = ["members.csv", "added_back.csv", "interactions.csv", "contacts.csv", "contact_states.npz", "rmsf.csv", "map.csv", "map_axes.csv", "map_regions.csv", "phipsi_coverage.csv", "phipsi_pairs.csv", "phipsi_vendi.csv", "windows.csv", "models_metrics.csv", "run.log", "report.json"] + \
           [f"{n}.{e}" for n in PLOTS for e in FORMATS]
 SWEEP_OUTPUTS = ["sweep.csv", "sweep.json", "sweep.log"] + [f"{n}.{e}" for n in ("sweep", "sweep_vendi") for e in FORMATS]  # sweep_vendi: from earlier versions, only to be cleared
 SUGGEST_PDF, SUGGEST_LOG = SUGGEST_OUTPUTS = ["suggest_rmsf.pdf", "suggest_rmsf.log"]
@@ -179,9 +187,9 @@ SWAPS = {"PHE": [("CD1", "CD2"), ("CE1", "CE2")], "TYR": [("CD1", "CD2"), ("CE1"
          "ASP": [("OD1", "OD2")], "GLU": [("OE1", "OE2")], "ARG": [("NH1", "NH2")]}
 DONORS = {("ARG", "NE"), ("ARG", "NH1"), ("ARG", "NH2"), ("ASN", "ND2"), ("GLN", "NE2"), ("HIS", "ND1"), ("HIS", "NE2"),
           ("LYS", "NZ"), ("SER", "OG"), ("THR", "OG1"), ("TRP", "NE1"), ("TYR", "OH")}
-PHIPSI, CONTACTS, HBONDS, SALT, HYDROPHOBIC = range(5)  # why a model is added back
-REASONS = ["phipsi", "contacts", "hbonds", "salt_bridges", "hydrophobic"]
-REASON_TEXT = ["phi/psi", "contacts", "hydrogen bonds", "salt bridges", "hydrophobic interactions"]
+PHIPSI, CONTACTS, HBONDS, SALT, HYDROPHOBIC, JOINT = range(6)  # why a model is added back
+REASONS = ["phipsi", "contacts", "hbonds", "salt_bridges", "hydrophobic", "phipsi_joint"]
+REASON_TEXT = ["phi/psi", "contacts", "hydrogen bonds", "salt bridges", "hydrophobic interactions", "phi/psi combinations"]
 CONTACT, SC_HBOND, BB_HBOND = 1, 2, 4   # the bits of a residue pair's state, 0 being apart
 STATE_BITS = [("sidechain_contact", CONTACT), ("sidechain_hbond", SC_HBOND), ("backbone_hbond", BB_HBOND)]
 ACCEPTORS = {("ASN", "OD1"), ("ASP", "OD1"), ("ASP", "OD2"), ("GLN", "OE1"), ("GLU", "OE1"), ("GLU", "OE2"),
@@ -986,6 +994,65 @@ def phipsi_coverage(ang, S, threads=1):
     return np.array(tmap(one, range(ang.shape[1]), threads))
 
 
+def phipsi_whole(ang, residues, threads=1):
+    """Two arrays, models x models, over all the residues given: the largest phi or psi difference, and the dihedral RMSD
+    (root mean square of all the phi and psi differences), in degrees. Angles that do not exist are left out."""
+    use = [(i, c) for i in sorted(residues) for c in (0, 1) if not np.isnan(ang[:, i, c]).any()]
+    n = len(ang)
+
+    def one(part):
+        top, total = np.zeros((n, n), np.float32), np.zeros((n, n), np.float32)
+        for i, c in part:
+            a = ang[:, i, c].astype(np.float32)
+            d = np.abs(a[:, None] - a[None])
+            np.minimum(d, 360 - d, out=d)
+            np.maximum(top, d, out=top)
+            total += d * d
+        return top, total
+
+    parts = tmap(one, [q for q in (use[t::threads] for t in range(threads)) if q], threads) or [one([])]
+    return np.max([q[0] for q in parts], axis=0), np.sqrt(sum(q[1] for q in parts) / max(1, len(use)))
+
+
+def phipsi_pairs(ang, S, residues, whole, threads=1):
+    """Combinations of conformations of two residues. For each pair: the largest distance from a model to its nearest kept one when the same
+    kept model must represent both residues, the model concerned, and the number of models beyond each limit of COVERAGE.
+    Arrays residues x residues, filled above the diagonal; the diagonal has the distance of each residue alone. whole: from phipsi_whole"""
+    a = ang[:, residues]
+    gone = np.setdiff1d(np.arange(len(ang)), S)
+    size = len(residues)
+    top, who = np.zeros((size, size)), np.full((size, size), S[0])
+    beyond = np.zeros((len(COVERAGE), size, size), int)
+    if not len(gone):
+        return top, who, beyond
+
+    def near(i):  # hundredths of a degree, in two bytes
+        d = np.abs(a[gone, i][:, None] - a[S, i][None])
+        return np.rint(100 * np.nanmax(np.minimum(d, 360 - d), -1)).astype(np.uint16)
+
+    D = np.array(tmap(near, range(size), threads))
+    alone = D.min(2)
+    order = whole[np.ix_(gone, S)].min(1) * 100 + 1  # a pair is never worse than the whole chain
+
+    def one(i):
+        least = min(alone[i].max(), 100 * COVERAGE[0])
+        m = np.where(order > least)[0]  # the others change neither the largest distance nor the counts
+        if not len(m):
+            m = alone[i].argmax()[None]
+        mine = D[i][m]
+        for j in range(i, size, 32):
+            J = np.maximum(mine[None], D[j:j + 32][:, m]).min(2)
+            k = J.argmax(1)
+            t = np.arange(j, j + len(J))
+            top[i, t], who[i, t] = J[np.arange(len(J)), k] / 100, gone[m[k]]
+            for b, q in zip(beyond, COVERAGE):
+                b[i, t] = (J > 100 * q).sum(1)
+
+    tmap(one, range(size), threads)
+    each = top.diagonal()
+    return np.triu(np.maximum(top, np.maximum(each[:, None], each[None]))), who, beyond
+
+
 def contact_states(ens, residues, hb=3.5, cut=4.5, sep=3, threads=1):
     """dict (i, j) -> one state per model, a mask of the bits above: 0 apart, CONTACT when side-chain heavy
     atoms lie within cut, SC_HBOND for a hydrogen bond involving a side chain, BB_HBOND for a backbone N-H...O=C
@@ -1560,6 +1627,11 @@ def plot_phipsi_vendi(paths, ens, residues, counted, panels, core, flex, excl, w
             fig.savefig(path, dpi=300)
 
 
+def residue_name(ens, i):
+    """Thr56, or Thr A:56 when there are several chains"""
+    return f"{ens.res[i][2].title()}{' ' * (':' in ens.label(i))}{ens.label(i)}"
+
+
 def label_peaks(ax, x, y, names, above):
     """Write the names of the highest peaks beside them, highest first, wherever there is room"""
     lo, hi = ax.get_xlim()
@@ -1598,7 +1670,7 @@ def plot_phipsi_coverage(paths, ens, far, kept, core, flex, excl, page=None):
         ax[0].vlines(here, 0, top, color=BLUE, lw=1.5)
         ax[0].plot(here, top, ls="none", marker="o", ms=3.5, color=BLUE)
         ax[0].set_ylim(0, max(10, top.max() * 1.12))
-        label_peaks(ax[0], here, top, [f"{ens.res[i][2].title()}{ens.label(i)}" for i in here], max(COVERAGE[1], 2 * np.median(top)))
+        label_peaks(ax[0], here, top, [residue_name(ens, i) for i in here], max(COVERAGE[1], 2 * np.median(top)))
         ax[0].set_ylabel("Maximum distance (°)")
         ax[0].set_title("Worst represented model: largest φ/ψ distance from a model to its nearest kept one")
         least = 100.
@@ -1624,6 +1696,61 @@ def plot_phipsi_coverage(paths, ens, far, kept, core, flex, excl, page=None):
         ax[1].set_xlabel("Residue")
         lines, names = ax[1].get_legend_handles_labels()
         fig.legend(lines, names, loc="outside lower center", ncols=6) if matplotlib.__version_info__ >= (3, 7) else ax[1].legend(lines, names)
+        for path in paths:
+            fig.savefig(path, dpi=300)
+
+
+def plot_phipsi_pairs(paths, ens, residues, top, kept, page=None):
+    """top: from phipsi_pairs, for these residues"""
+    import matplotlib
+    from matplotlib.colors import LinearSegmentedColormap
+    from matplotlib.figure import Figure
+    with matplotlib.rc_context(STYLE):
+        fig = Figure(figsize=SCREEN, layout="constrained")
+        ax, bars = fig.subplots(1, 2, width_ratios=(1.45, 1)) if matplotlib.__version_info__ >= (3, 6) else fig.subplots(1, 2, gridspec_kw=dict(width_ratios=(1.45, 1)))
+        each = top.diagonal()
+        alone = np.maximum(each[:, None], each[None])
+        up = np.triu(np.ones(top.shape, bool), 1)
+        image = ax.imshow(np.where(up, top, alone).T, origin="lower", aspect="auto", interpolation="nearest", vmin=0, vmax=max(60, top.max()),
+                          cmap=LinearSegmentedColormap.from_list("blue", ["#FFFFFF", SKY, BLUE, BLACK]))
+        ax.plot([-.5, len(top) - .5], [-.5, len(top) - .5], color=BLACK, lw=.6)
+        for t in range(1, len(residues)):
+            if residues[t] != residues[t - 1] + 1 or ens.res[residues[t]][0] != ens.res[residues[t - 1]][0]:
+                ax.axhline(t - .5, color=BLACK, lw=.5, ls=":")
+                ax.axvline(t - .5, color=BLACK, lw=.5, ls=":")
+        num = [int(re.sub(r"[A-Za-z]", "", ens.res[i][1])) for i in residues]
+        step = next(q for q in (5, 10, 20, 50, 100, 200, 500, 1000) if len(residues) / q <= 12 or q == 1000)
+        t = [k for k, q in enumerate(num) if q % step == 0]
+        for axis in (ax.xaxis, ax.yaxis):
+            axis.set_ticks(t)
+            axis.set_ticklabels([ens.label(residues[k]) for k in t])
+        ax.set_xlabel("Residue")
+        ax.set_ylabel("Residue")
+        ax.set_title("Above the diagonal: both residues together\nBelow: the worse of the two alone")
+        fig.colorbar(image, ax=ax, label="Largest distance to the nearest kept model (°)", shrink=.8, pad=.02)
+        lost = np.where(up, top - alone, 0)
+        lost[top <= COVERAGE[1]] = 0
+        best = [np.unravel_index(k, top.shape) for k in np.argsort(-lost, axis=None, kind="stable")[:20] if lost.flat[k] > .05]
+        best.sort(key=lambda q: -top[q])
+        name = lambda k: residue_name(ens, residues[k])
+        if best:
+            y = np.arange(len(best))
+            bars.barh(y, [top[q] for q in best], color=BLUE, height=.7, label="both together")
+            bars.plot([alone[q] for q in best], y, ls="none", marker="o", ms=5, color=ORANGE, mec="white", mew=.6, label="the worse of the two alone")
+            bars.set_yticks(y)
+            bars.set_yticklabels([f"{name(i)} – {name(j)}" for i, j in best])
+            bars.set_ylim(max(len(best), 8) - .4, -.6)
+            bars.set_xlim(0, max(20, max(top[q] for q in best) * 1.05))
+            bars.set_xlabel("Largest distance to the nearest kept model (°)")
+            bars.grid(axis="x", color="0.85", lw=.6)
+            bars.set_axisbelow(True)
+            lines, names = bars.get_legend_handles_labels()
+            fig.legend(lines, names, loc="outside lower right", ncols=2) if matplotlib.__version_info__ >= (3, 7) else bars.legend(lines, names)
+            bars.set_title("Combinations less well kept than each residue alone")
+        else:
+            bars.axis("off")
+            bars.text(.5, .5, f"No combination beyond {COVERAGE[1]}° is less well kept\nthan its two residues alone", ha="center", va="center", transform=bars.transAxes)
+        page_title(fig, page, f"φ/ψ combinations of two measured residues, represented by the same kept model: {kept} of {len(ens.X)} models kept")
         for path in paths:
             fig.savefig(path, dpi=300)
 
@@ -1953,6 +2080,8 @@ def run(argv, log):
     p.add_argument("--eps-window", type=float, default=1.0)
     p.add_argument("--phipsi", type=float, metavar="DEG", help="add back lost phi/psi states: each model then has a kept one within this many degrees "
                    "for phi and for psi, at each measured residue. 90 keeps the distinct states, 10 nearly every detail")
+    p.add_argument("--phipsi-joint", type=float, metavar="DEG", help="add back lost combinations of phi/psi states: each model then has one kept model within this many degrees "
+                   "for phi and for psi at all the measured residues at once; 30 is a sensible start, as small differences add up over the chain. It can be used with --phipsi")
     p.add_argument("--contacts", action="store_true", help="add back lost side-chain contacts and hydrogen bonds, "
                    "backbone-to-backbone hydrogen bonds included")
     p.add_argument("--keep-interactions", metavar="FOLDER", help="add back models so that no measured hydrogen bond, salt bridge or hydrophobic interaction is lost. "
@@ -2001,6 +2130,8 @@ def run(argv, log):
     a.eps_flex_loop = 1.0 if a.eps_flex_loop is None else a.eps_flex_loop
     if a.suggest == "rmsf" and a.core:
         p.error("--suggest rmsf looks for the core, so it cannot be used with --core")
+    if min(1 if q is None else q for q in (a.phipsi, a.phipsi_joint)) <= 0:
+        p.error("--phipsi and --phipsi-joint must be positive")
     if a.main_group_gap <= 0:
         p.error("--main-group-gap must be positive")
     if a.vendi_width <= 0:
@@ -2237,6 +2368,12 @@ def run(argv, log):
         lap("phi/psi")
         rows.append(r); kind += [PHIPSI] * len(r); what += [ens.label(i) for i in lost]
         why.append(f"phi/psi states lost at residues {ens.ranges(set(lost)) or '-'}")
+    whole, drmsd = phipsi_whole(ang, measured, a.threads)
+    if a.phipsi_joint:
+        lost = np.where(whole[:, S].min(1) > a.phipsi_joint)[0]
+        rows.append(whole[lost] <= a.phipsi_joint); kind += [JOINT] * len(lost); what += [ens.names[i] for i in lost]
+        why.append(f"{len(lost)} models have a combination of phi/psi states that no kept model has within {a.phipsi_joint:g} degrees")
+        lap("phi/psi combinations")
     P = None
     if a.contacts:
         P = seen = states
@@ -2286,11 +2423,20 @@ def run(argv, log):
     far = phipsi_coverage(ang, final, a.threads)
     worst = far.max(1)  # nan where neither angle exists
     inside = np.array([i for i in sorted(measured) if not np.isnan(worst[i])], int)
-    coverage = None
+    coverage, apart_by = None, np.zeros((2, n))
     if len(inside):
         coverage = dict(max_distance_deg=worst[inside].max(), max_distance_residue=ens.label(inside[worst[inside].argmax()]), median_of_max_distance_deg=np.median(worst[inside]),
                         measured_residues=len(inside), **{f"residues_fully_covered_{q}deg": int((worst[inside] <= q).sum()) for q in COVERAGE},
                         **{f"lowest_percent_within_{q}deg": 100 * (far[inside] <= q).mean(1).min() for q in COVERAGE})
+        apart_by = [q[:, final].min(1) for q in (drmsd, whole)]  # all measured residues at once, each from its own nearest kept model
+        pairs, pair_model, pair_beyond = phipsi_pairs(ang, final, inside, whole, a.threads)
+        each = pairs.diagonal()
+        each = np.maximum(each[:, None], each[None])
+        gain = np.triu(pairs - each, 1)
+        pi, pj = np.unravel_index(gain.argmax(), gain.shape)
+        coverage.update(whole_chain=dict(max_distance_deg=apart_by[1].max(), max_distance_model=ens.names[apart_by[1].argmax()], **{f"models_beyond_{q}deg": int((apart_by[1] > q).sum()) for q in CHAIN},
+                                         max_drmsd_deg=apart_by[0].max(), max_drmsd_model=ens.names[apart_by[0].argmax()]),
+                        pairs=dict(max_distance_deg=pairs.max(), **{f"pairs_beyond_{q}deg": int((np.triu(pairs, 1) > q).sum()) for q in CHAIN}))
 
     # ---- output
     clear_out(a.out)
@@ -2323,8 +2469,8 @@ def run(argv, log):
     tag = np.full(n, "discarded", object); tag[S] = "shape_set"
     for i, q in zip(added, reasons):
         tag[i] = "added_" + "+".join(REASONS[k] for k in q)
-    if a.phipsi or a.contacts or found:
-        given = range(len(REASONS) if found else 3)  # the last two come from the measured interactions only
+    if a.phipsi or a.phipsi_joint or a.contacts or found:
+        given = [*range(JOINT if found else 3)] + [JOINT] * bool(a.phipsi_joint)  # salt bridges and hydrophobic come from the measured interactions only
         with open(os.path.join(a.out, "added_back.csv"), "w", newline="") as fh:
             w = csv.writer(fh)
             w.writerow(["model", "status"] + [f"{REASONS[k]}_restored" for k in given] + [f"{REASONS[k]}_restored_by_it_alone" for k in given])
@@ -2336,9 +2482,9 @@ def run(argv, log):
         found.save(os.path.join(a.out, "interactions.csv"), ens, final)
     with open(os.path.join(a.out, "members.csv"), "w", newline="") as fh:
         w = csv.writer(fh)
-        w.writerow(["model", "status", "represented_by"] + [f"{k} (A)" for k in parts] + ["clashes"])
+        w.writerow(["model", "status", "represented_by"] + [f"{k} (A)" for k in parts] + ["clashes", "phipsi_drmsd (deg)", "phipsi_max_distance (deg)"])
         for i in range(n):
-            w.writerow([ens.names[i], tag[i], ens.names[near[i]]] + [f"{d[i, near[i]]:.3f}" for d in parts.values()] + [cl[i]])
+            w.writerow([ens.names[i], tag[i], ens.names[near[i]]] + [f"{d[i, near[i]]:.3f}" for d in parts.values()] + [cl[i], f"{apart_by[0][i]:.2f}", f"{apart_by[1][i]:.2f}"])
     if P is not None:
         with open(os.path.join(a.out, "contacts.csv"), "w", newline="") as fh:
             w = csv.writer(fh)
@@ -2378,6 +2524,13 @@ def run(argv, log):
         for i, v in enumerate(far):
             w.writerow([*ens.res[i], role(i)] + ([""] * (2 + 2 * len(COVERAGE)) if np.isnan(worst[i]) else
                        [f"{worst[i]:.2f}", ens.names[v.argmax()]] + [f"{100 * (v <= q).mean():.1f}" for q in COVERAGE] + [int((v > q).sum()) for q in COVERAGE]))
+    if coverage:
+        with open(os.path.join(a.out, "phipsi_pairs.csv"), "w", newline="") as fh:
+            w = csv.writer(fh)
+            w.writerow(["residue_1", "residue_2", "max_distance_together (deg)", "max_distance_alone (deg)", "worst_represented_model"] + [f"n_models_beyond_{q}deg" for q in COVERAGE])
+            far_pairs = np.argwhere(np.triu(pairs, 1) > COVERAGE[1])
+            for i, j in sorted(far_pairs.tolist(), key=lambda q: (-round(pairs[tuple(q)], 2), q)):
+                w.writerow([f"{ens.res[inside[k]][2]}{ens.label(inside[k])}" for k in (i, j)] + [f"{pairs[i, j]:.2f}", f"{each[i, j]:.2f}", ens.names[pair_model[i, j]]] + [int(b[i, j]) for b in pair_beyond])
     with open(os.path.join(a.out, "phipsi_vendi.csv"), "w", newline="") as fh:
         w = csv.writer(fh)
         w.writerow(["chain", "residue", "name", "role"] + [f"{x}{y}" for y in ["", "_main_group"][:1 + split] for x in ("vendi_before", "vendi_kept")]
@@ -2434,10 +2587,12 @@ def run(argv, log):
             plot_axes(out_paths("map_axes"), ens, [(f"{t} ({mask.sum()})", q, v) for (t, mask, _, q), v in zip(panels, axes)], core, flex, excl, a.atoms, a.title)
             if not np.isnan(worst).all():
                 plot_phipsi_coverage(out_paths("phipsi_coverage"), ens, far, len(final), core, flex, excl, a.title)
+            if len(inside) > 1:
+                plot_phipsi_pairs(out_paths("phipsi_pairs"), ens, inside, pairs, len(final), a.title)
             plot_phipsi_vendi(out_paths("phipsi_vendi"), ens, local.residues, local.counted,
                               [(*q[:3], b, k) for q, b, k in zip(profiles, apart[::2], apart[1::2])], core, flex, excl, a.vendi_width, a.title)
         except ImportError:
-            print("matplotlib is not installed: the plots were skipped (their data are in rmsf.csv, map.csv, map_axes.csv, phipsi_coverage.csv and phipsi_vendi.csv)")
+            print("matplotlib is not installed: the plots were skipped (their data are in rmsf.csv, map.csv, map_axes.csv, phipsi_coverage.csv, phipsi_pairs.csv and phipsi_vendi.csv)")
     line = lambda m: f"diversity retained {m['diversity_retained_V']:.0%}, evenness {m['evenness_J']:.2f}"
     print(line(fsc))
     if msc:
@@ -2453,6 +2608,11 @@ def run(argv, log):
         for q in COVERAGE:
             print(f"  within {q:2d} deg       all models at {coverage[f'residues_fully_covered_{q}deg']} residues; at least {coverage[f'lowest_percent_within_{q}deg']:.1f}% of them at the others" if coverage[f'residues_fully_covered_{q}deg'] < len(inside)
                   else f"  within {q:2d} deg       all models at all residues")
+        chain = coverage["whole_chain"]
+        print("phi/psi combinations (the same kept model for several residues)")
+        print(f"  all residues        highest distance {chain['max_distance_deg']:.1f} deg; models beyond " + ", ".join(f"{q} deg: {chain[f'models_beyond_{q}deg']}" for q in CHAIN) + f"; highest dRMSD {chain['max_drmsd_deg']:.1f} deg")
+        if gain.max() > .05:
+            print("  two residues        largest loss " + " and ".join(f"{ens.res[inside[k]][2]} {ens.label(inside[k])}" for k in (pi, pj)) + f": {pairs[pi, pj]:.1f} deg together, {each[pi, pj]:.1f} alone")
     print(f"written to {a.out}/")
     lap("scores, files and plots")
     print(f"time {clock[-1] - clock[0]:.1f} s with {a.threads} thread{'s' * (a.threads > 1)}: " + ", ".join(f"{k} {v:.1f}" for k, v in spent))

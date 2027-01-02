@@ -193,12 +193,16 @@ phi/psi coverage of the 141 measured residues (distance from each model to its n
   within  5 deg       all models at 126 residues; at least 96.8% of them at the others
   within 10 deg       all models at 137 residues; at least 98.6% of them at the others
   within 20 deg       all models at 140 residues; at least 99.4% of them at the others
+phi/psi combinations (the same kept model for several residues)
+  all residues        highest distance 101.7 deg; models beyond 20 deg: 38, 30 deg: 8, 60 deg: 3; highest dRMSD 8.0 deg
+  two residues        largest loss THR 88 and GLN 89: 71.1 deg together, 10.5 alone
 ```
 
 - **shape set:** 132 models are enough for each of the 1000 to lie within 0.3 Å of a kept one. No selection could do it with fewer than 124. The number can differ by a few from that of the sweep, which spends less time on each threshold.
 - **lost, then added back:** 15 interaction states were seen in none of these 132 models, so 12 more were added.
 - **check:** 8 kept models have a steric clash. They are kept, because the program never judges the quality of a model, but look at them before you use them for something else.
 - **phi/psi coverage:** at 137 of the 141 residues, each of the 1000 models has a kept one within 10° for φ and ψ. Only Thr56 has models farther than 20°. Adding `--phipsi 10` to the command would bring back the models needed to have all residues within 10°. See [`phipsi_coverage`](results.md#phipsi_coverage).
+- **phi/psi combinations:** three models have a combination of conformations that no kept model has within 60°. The conformations of Thr88 and Gln89, for example, are kept one by one, but not together. `--phipsi-joint 30` would bring these combinations back. See [`phipsi_pairs`](results.md#phipsi_pairs).
 
 The kept models are in `reduced/models/`, as links to the originals.
 
