@@ -46,6 +46,7 @@ All the `.py` files stay in one folder and import each other:
 |---|---|
 | an option or an output of a program | its docstring and its page in `docs/reference/` |
 | a new option | `af3_ensemble_example.toml`, or `ONE_RUN` in `af3_ensemble_config.py` if it only makes sense for a single run |
+| the Documentation section of `README.md` (a new page, a new program, a description) | `docs/README.md`, which is a copy of it: [make it again](#documentation) |
 | a definition or a cutoff | `docs/methods.md`, and the values in `docs/results.md` and `docs/tutorial.md` that depend on it |
 | what the page shows or saves (`gui/`) | `docs/gui.md`, and its `docs/images/gui_*.png` |
 | a new plot | `PLOTS` in `af3_ensemble_plots.py`, `docs/results.md`, and its picture in `docs/images/` |
@@ -70,5 +71,11 @@ Look at the plots that changed, not only at the exit status. Compare the `.csv` 
 
 - For a structural biologist who can use a terminal but does not know the programs. Plain words, short sentences.
 - The README stays short: an overview, a few figures, and links. Details go in `docs/`.
+- `docs/README.md` is a copy of the Documentation section of `README.md`, with links that work from `docs/`. Keep the two the same: change `README.md`, never the copy, then run this from the main folder:
+
+  ```
+  awk '/^## /{p = /^## Documentation/} p' README.md | sed 's/^## /# /; s|](docs/|](|g' > docs/README.md
+  ```
+
 - Show example commands, files, plots and printed output, and explain them. The examples use the tLRAT ensemble with `--start 30`.
 - Author: Stéphane M. Gagné, Université Laval, Québec, Canada. The credits are in the README. There is no paper yet, so cite only this repository.
