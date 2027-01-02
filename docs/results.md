@@ -190,7 +190,7 @@ All residues of all models. On the right are the residues other than Gly that ha
 
 ## pLDDT
 
-Drawn by [`af3_ensemble_plddt.py`](reference/af3_ensemble_plddt.md). Each page has three plots: all heavy atoms of the residue, its backbone (N, CA, C), and its side chain. The dotted lines are at 90, 70 and 50. The axis goes from 30 to 100, so lower values are cut. Gly has no side chain: in the third plot, its value is that of its backbone, marked by an open circle. With several protein chains, each has its own pages.
+Drawn by [`af3_ensemble_plddt.py`](reference/af3_ensemble_plddt.md). The first two pages have three plots each: all heavy atoms of the residue, its backbone (N, CA, C), and its side chain. The dotted lines are at 90, 70 and 50. The axis goes from 30 to 100, so lower values are cut. Gly has no side chain: in the third plot, its value is that of its backbone, marked by an open circle. With several protein chains, each has its own pages.
 
 ### `plddt_mean`
 
@@ -207,6 +207,18 @@ The line is the mean over the models, and the gray area one SD on each side. Loo
 ![Median pLDDT of each residue](images/plddt_median.png)
 
 The same with the median and MAD_scaled. A small group of unusual models hardly changes these. Where the gray area is **wide with the SD and narrow here**, a few models are far from all the others: here residues 76-81 and 95-101. Where it is wide in both, much of the ensemble varies.
+
+### `top_bottom`
+
+![RMSF and pLDDT of the best and worst ranked models](images/top_bottom.png)
+
+The 20% of the models that AlphaFold 3 ranks best (blue) against the 20% that it ranks worst (vermillion). `--top-bottom` changes the 20%; with 100, there is a single curve, for all the models. **Top:** the backbone RMSF, after superposition on the core, which is shaded. **Bottom:** the mean backbone pLDDT; the shaded residues are those proposed for `--exclude`, by the backbone or by the side chain. The numbers above each plot are the first and last residues of the shaded parts.
+
+- **Both curves low:** AlphaFold 3 builds this part in the same way in good and bad models. This must be so in the core; if not, lower `--core-cutoff`.
+- **Only the worst models move:** here residues 77-103, with an RMSF up to 12 Å against 2 Å, and a pLDDT near 70 against 88. The ranking mostly tells these models apart by this part. An RMSF this large often means several conformations, not a wide movement around one.
+- **Both groups move:** the part is uncertain in all models, as at both ends of the chain here.
+
+The RMSF compares the models of AlphaFold 3 with each other. It does not measure the mobility of the protein.
 
 A low pLDDT is a lack of confidence. It is often found in disordered regions, but it is not a measurement of mobility.
 

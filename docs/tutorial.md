@@ -119,9 +119,9 @@ Results in results_full/hbonds/ (13 s)
 The last program says how confident AlphaFold 3 is, and which residues you may want to leave out:
 
 ```
-Residues whose mean or median pLDDT is below 50, to be given to the other programs:
+Residues whose mean or median pLDDT is below 50, to be given to the other programs (single residues between them added):
   backbone (19)    --exclude A:30-37+201-211
-  sidechain (24)   --exclude A:30-39+196-197+199+201-211
+  sidechain (26)   --exclude A:30-39+196-211
 ```
 
 These are only proposals. To follow one, copy it into the commands of the other measurements. This tutorial leaves nothing out.

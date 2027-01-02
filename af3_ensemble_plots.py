@@ -10,7 +10,7 @@ Okabe-Ito palette, or shades of its blue where a colour stands for a quantity.
 Needs : matplotlib >= 3.5, and af3_ensemble_dedup.py and af3_ensemble_hbonds.py in the same folder
 """
 import csv, json, os, re, sys, textwrap
-from af3_ensemble_dedup import BLACK, BLUE, FORMATS, GREEN, ORANGE, SCREEN, SKY, STYLE, VERMILLION, YELLOW, page_title
+from af3_ensemble_dedup import BLACK, BLUE, CORE_AREA, FORMATS, GREEN, ORANGE, OUT_AREA, SCREEN, SKY, STYLE, VERMILLION, YELLOW, page_title, runs
 import numpy as np
 
 STABLE, VARIABLE, RARE = BLUE, ORANGE, SKY  # in 90% of the models or more, in 10-90%, in fewer than 10%
@@ -27,7 +27,7 @@ PLOTS = {"af3_ensemble_sort": ["scores"],
                                    "hydrophobic_fingerprint", "compare_salt_bridges", "compare_hydrophobic"],
          "af3_ensemble_asa": ["asa_relative", "asa_raw", "asa_variable", "compare_asa"],
          "af3_ensemble_phipsi": ["phipsi_entropy", "ramachandran", "ramachandran_variable", "phipsi_map", "phipsi_regions", "compare_phipsi", "compare_ramachandran"],
-         "af3_ensemble_plddt": ["plddt_mean", "plddt_median"]}  # with several chains, followed by _ and the chain
+         "af3_ensemble_plddt": ["plddt_mean", "plddt_median", "top_bottom"]}  # with several chains, followed by _ and the chain
 
 
 # ---------------------------------------------------------------- the options of the programs
@@ -741,6 +741,63 @@ def plddt(page):
                 ax.set_ylim(30, 100); ax.set_yticks([30, 50, 70, 90, 100])
                 ax.set_ylabel("pLDDT"); ax.set_title(text)
             page.save(fig, name + (f"_{chain}" if len(page.chains) > 1 else ""))
+
+
+    if page.report["top_bottom"]:
+        top_bottom(page)
+
+
+def top_bottom(page):
+    """The best and the worst ranked models, or all of them, for each chain: RMSF with the core, and backbone pLDDT with the residues proposed for --exclude"""
+    from matplotlib.lines import Line2D
+    table, groups = page.read("top_bottom.csv"), page.report["top_bottom"]
+    part, cutoff, low = f"{groups['percent']:g}", page.report["settings"]["core_cutoff"], page.report["settings"]["exclude_below"]
+    lines = [(groups["columns"][g], colour, text) for g, colour, text in (("top", BLUE, f"{part}% top-ranked"), ("bottom", VERMILLION, f"{part}% bottom-ranked"), ("all", BLUE, "all models"))
+             if g in groups["columns"]]
+    what = f"All {page.n} models" if "all" in groups["columns"] else f"Top- and bottom-ranked {part}% of {page.n} models ({groups['n_models']} each)"
+    marked = lambda start: {page.where(t) for t in table if t[column(table, start)] == "yes"}
+    core, out = marked("core_"), marked("exclude_backbone_") | marked("exclude_sidechain_")
+    for chain in page.chains:
+        shown = np.array([k for k, r in enumerate(page.res) if r[0] == chain])
+        fig = page.figure(f"{what}{f', chain {chain}' if len(page.chains) > 1 else ''}: backbone RMSF "
+                          f"after superposition on the core, and mean backbone pLDDT (dotted lines: 90, 70 and 50).")
+        axes = fig.subplots(2, 1, sharex=True)
+        for ax, start, area, idx, title in ((axes[0], "RMSF_backbone", CORE_AREA, core, f"Backbone RMSF (N, CA, C) ; core: RMSF below {cutoff:g} Å over all models"),
+                                            (axes[1], "mean_per_residue_backbone_pLDDT", OUT_AREA, out, f"Mean backbone pLDDT (N, CA, C) ; exclude: backbone or side chain below {low} over all models")):
+            stretches = runs(idx & set(shown.tolist()))
+            for r in stretches:
+                ax.axvspan(r[0] - .5, r[-1] + .5, **area, lw=0, zorder=0)
+            for name, colour, _ in lines:
+                ax.plot(shown, whole(page, table, f"{start}_{name}")[shown], color=colour, lw=1.5)
+            page.sequence(ax, shown[0], shown[-1] + 1, label=ax is axes[-1])
+            ax.set_title(title, pad=5 + 11 * limits(page, ax, stretches, len(shown)))
+        if not core & set(shown.tolist()):
+            axes[0].text(.5, .5, "no core found", transform=axes[0].transAxes, ha="center", va="center")
+        axes[0].set_ylabel("RMSF (Å)"); axes[0].set_ylim(bottom=0); grid(axes[0], "y")
+        for y in (90, 70, 50):
+            axes[1].axhline(y, color=BLACK, lw=.9, ls=":", alpha=.7, zorder=1)
+        axes[1].set_ylabel("pLDDT"); axes[1].set_ylim(30, 100); axes[1].set_yticks([30, 50, 70, 90, 100])
+        legend(fig, axes[0], [Line2D([], [], color=c, lw=1.8, label=t) for _, c, t in lines] + [patch(a["color"], t, alpha=a["alpha"]) for a, t in ((CORE_AREA, "core"), (OUT_AREA, "exclude"))])
+        page.save(fig, "top_bottom" + (f"_{chain}" if len(page.chains) > 1 else ""))
+
+
+def limits(page, ax, stretches, length):
+    """The first and last residue numbers of each stretch, above the axes, on as many levels as it takes. Returns how many"""
+    number = lambda k: page.res[k][1]
+    width = lambda text: (len(text) + 1) * length / 190
+    wanted = []
+    for r in stretches:
+        a, b = number(r[0]), number(r[-1])
+        if len(r) > 1 and r[-1] - r[0] > (width(a) + width(b)) / 2:
+            wanted += [(r[0], a), (r[-1], b)]
+        else:
+            wanted.append(((r[0] + r[-1]) / 2, a if len(r) == 1 else f"{a}–{b}"))
+    ends = []  # of the last text on each level
+    for x, text in wanted:
+        level = next((q for q, e in enumerate(ends) if x - width(text) / 2 > e), len(ends))
+        ends[level:level + 1] = [x + width(text) / 2]
+        ax.annotate(text, (x, 1), xycoords=("data", "axes fraction"), xytext=(0, 2 + 11 * level), textcoords="offset points", ha="center", va="bottom", fontsize=9)
+    return len(ends)
 
 
 # ---------------------------------------------------------------- ASA

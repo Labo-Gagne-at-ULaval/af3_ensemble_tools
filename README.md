@@ -100,7 +100,7 @@ If your protein does not start at residue 1, add for example `--start 30` to the
 | [`af3_ensemble_contacts.py`](docs/reference/af3_ensemble_contacts.md) | salt bridges and hydrophobic interactions |
 | [`af3_ensemble_asa.py`](docs/reference/af3_ensemble_asa.md) | solvent accessible surface area |
 | [`af3_ensemble_phipsi.py`](docs/reference/af3_ensemble_phipsi.md) | backbone angles |
-| [`af3_ensemble_plddt.py`](docs/reference/af3_ensemble_plddt.md) | pLDDT of the models and of the residues, and which residues to leave out |
+| [`af3_ensemble_plddt.py`](docs/reference/af3_ensemble_plddt.md) | pLDDT of the models and of the residues, which residues to leave out, and RMSF of the best and worst ranked models |
 | [`af3_ensemble_dedup.py`](docs/reference/af3_ensemble_dedup.md) | reduces the ensemble |
 | [`af3_ensemble_query.py`](docs/reference/af3_ensemble_query.md) | looks up and compares results |
 | [`af3_ensemble_query.html`](docs/gui.md) | the same in a web browser, on Windows, macOS or Linux, with nothing to install |
