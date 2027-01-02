@@ -21,6 +21,7 @@ These were decided by the maintainer. Do not change a default without asking. De
 - Best and worst ranked models in `af3_ensemble_plddt.py`: 20% each (`--top-bottom`; 100 gives all the models as one group). The core is found on N, CA, C with all the models, chain by chain, by the method of `af3_ensemble_dedup.py --suggest rmsf`; `--core-cutoff` (0.5 Å) is the only parameter of the core.
 - ASA: both raw and relative. A residue is exposed above 25% relative ASA.
 - `af3_ensemble_dedup.py --contacts`, with ASA results: a side-chain contact is ignored when at least one of its residues is exposed in every model.
+- Phi/psi coverage in `af3_ensemble_dedup.py`: limits of 5°, 10° and 20° (`COVERAGE`), with the same distance as `--phipsi` (the larger of the φ and ψ differences).
 - Adding models back keeps an interaction seen in even one model (minimum count 1), because a rare conformation can be the right one.
 
 ## How the code fits together

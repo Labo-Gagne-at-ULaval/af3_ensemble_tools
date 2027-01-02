@@ -58,7 +58,7 @@ If the `_summary_confidences.json` files of AlphaFold 3 are beside the models, t
 | `--time-limit S` | longest time spent proving how few models are needed (default 10 s) |
 | `--seed N` | seed of the random numbers used by the search |
 | **What is added back** | |
-| `--phipsi DEG` | add back lost backbone states; 90 is a sensible start |
+| `--phipsi DEG` | add back models until each model has a kept one within this many degrees for φ and ψ, at each measured residue. 90 keeps the distinct states, 10 nearly every detail. See [`phipsi_coverage`](../results.md#phipsi_coverage) |
 | `--contacts` | add back lost side-chain contacts and hydrogen bonds, found without the other programs |
 | `--contact-min-count N` | with `--contacts`, ignore states seen in fewer than N models (default 1) |
 | `--interaction-min-count N` | with `--keep-interactions`, ignore what is seen in fewer than N models (default 1) |
@@ -104,8 +104,8 @@ Only interactions between two measured residues are looked at. Make the measurem
 | `interactions.csv` | with `--keep-interactions`: how often each interaction is formed before and after |
 | `added_back.csv` | with `--phipsi`, `--contacts` or `--keep-interactions`: what each added model restores |
 | `contacts.csv`, `contact_states.npz` | with `--contacts`: the contacts found, and their state in each model (for numpy) |
-| `rmsf.csv`, `map.csv`, `map_axes.csv`, `phipsi_vendi.csv` | the data of each plot |
-| `rmsf`, `map`, `map_axes`, `phipsi_vendi` | [the plots](../results.md#the-reduced-ensemble) |
+| `rmsf.csv`, `map.csv`, `map_axes.csv`, `phipsi_coverage.csv`, `phipsi_vendi.csv` | the data of each plot |
+| `rmsf`, `map`, `map_axes`, `phipsi_coverage`, `phipsi_vendi` | [the plots](../results.md#the-reduced-ensemble) |
 | `run.log` | the date, the command and all that was printed |
 | `report.json` | settings and scores, for other programs |
 | `sweep.csv`, `sweep.json`, `sweep.log`, `sweep` | with `--sweep`, instead of the above. The results of a run in the same folder are left alone |
@@ -123,6 +123,18 @@ If the input is one multi-model `.pdb`, the kept models are written out instead 
 | `represented_by` | the nearest kept model |
 | `measured (A)` | RMSD to it |
 | `clashes` | pairs of non-bonded heavy atoms closer than 2.0 Å |
+
+### Columns of `phipsi_coverage.csv`
+
+One line per residue, the excluded ones included.
+
+| Column | Meaning |
+|---|---|
+| `role` | `core`, `measured`, `flex_loop` or `excluded` |
+| `max_distance (deg)` | the largest φ/ψ distance from a model of the full ensemble to its nearest kept one. The distance is the larger of the φ and ψ differences |
+| `worst_represented_model` | the model at that distance |
+| `percent_within_5deg`, `percent_within_10deg`, `percent_within_20deg` | percentage of all models, kept ones included, that have a kept one within this distance |
+| `n_models_beyond_5deg`, `n_models_beyond_10deg`, `n_models_beyond_20deg` | number of models that do not |
 
 ### Columns of `interactions.csv`
 

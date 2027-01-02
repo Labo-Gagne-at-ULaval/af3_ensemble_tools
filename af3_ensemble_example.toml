@@ -73,7 +73,7 @@
 #prefer-rank = "ranking_score"  # ranking_score, ptm, iptm, plddt or none
 #time-limit = 10                # s
 #seed = 0
-#phipsi = 90                    # example: add back lost backbone states
+#phipsi = 90                    # example: add back lost backbone states (10 keeps nearly every detail)
 #contacts = false               # true: add back lost side-chain contacts and hydrogen bonds
 #contact-min-count = 1
 #keep-interactions = "results_full" # example: add back models so that no measured interaction is lost

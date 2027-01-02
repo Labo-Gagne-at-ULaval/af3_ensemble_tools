@@ -253,11 +253,12 @@ With both `--contacts` and an ASA in the folder of `--keep-interactions`, side-c
 
 ### 4. Score the result
 
-All scores rest on the similarity of two models, exp(−RMSD / `eps`): 1 when identical, 0.37 at the threshold.
+All scores except the phi/psi coverage rest on the similarity of two models, exp(−RMSD / `eps`): 1 when identical, 0.37 at the threshold.
 
 - **Diversity retained:** the effective number of different models that a set can hold, following Leinster & Cobbold [[15](#references)], in the kept set over the full one.
 - **Evenness:** how evenly the kept models share the diversity of their set, from 0 to 1.
 - **Vendi score** [[16](#references)]: the effective number of different models, from the eigenvalues of the similarity matrix. It runs from 1 (all identical) to the number of models (all different). Every model counts equally, so crowding lowers it.
+- **Phi/psi coverage:** at each residue, the distance between two models is the larger of their φ and ψ differences, taken around the circle (0 to 180°). The *maximum distance* is the largest distance from a model of the full ensemble to its nearest kept one. It is the covering radius of the kept models, and also the Hausdorff distance between the two ensembles, as one is part of the other. The *coverage* is the percentage of all models, kept ones included, that have a kept one within 5°, 10° and 20°. `--phipsi` uses the same distance, so its value is an upper limit of the maximum distance at the measured residues.
 - **Phi/psi and contact Vendi scores:** the same on backbone angles, residue by residue, and on the contacts and hydrogen bonds that two models share. They use neither the RMSD nor `eps`.
 
 [Reading the results](results.md#the-scores) says what to look for. The exact formulas are in `python af3_ensemble_dedup.py --help`.
