@@ -201,7 +201,7 @@ def analyse(args):
         print(f"These numbers are those of {number}: give it to the other programs too.")
     groups = top_bottom(args, ens, names, of_residue[1], lows)
     save_report(args.out, {"program": PROGRAM, "kind": "ensemble", "n_models": n, "n_seeds": len({s for s in map(seed_of, names) if s}),
-                           "settings": {"core_cutoff": args.core_cutoff, "exclude_below": LOW, "mad_scale": MAD_SCALE}, "residues": ens.res,
+                           "settings": {"core_cutoff": args.core_cutoff, "rmsf_max": args.rmsf_max, "exclude_below": LOW, "mad_scale": MAD_SCALE}, "residues": ens.res,
                            "statistics": {s: {q: round(float(t), 4) if t == t else None for q, t in zip(STATISTICS, v)} for s, v in zip(SETS, whole)},
                            "proposed_exclude": proposed, "top_bottom": groups})
 
@@ -217,6 +217,8 @@ def run(argv, log):
                    "RMSF and backbone pLDDT are given (default 20). 100: all the models, as one group")
     p.add_argument("--core-cutoff", type=float, default=0.5, metavar="A", help="how rigid the core must be, on which the models are superposed for the RMSF: the backbone "
                    "RMSF of each of its residues is below this (default 0.5). Higher: a larger core")
+    p.add_argument("--rmsf-max", type=float, metavar="A", help="top of the RMSF axis of the top_bottom plot, so that several plots have the same one; higher values are cut. "
+                   "Without it, the axis fits the values")
     number = p.add_mutually_exclusive_group()
     number.add_argument("--start", metavar="N", help="number given to residue 1 of the files, for all output: 25 renumbers chain A only, "
                         "A:25,B:3 the chains named; --start 25 does what --offset 24 does")
@@ -229,6 +231,8 @@ def run(argv, log):
         p.error("--top-bottom must be above 0, and 100 at most")
     if not args.core_cutoff > 0:
         p.error("--core-cutoff must be above 0 A")
+    if args.rmsf_max is not None and not args.rmsf_max > 0:
+        p.error("--rmsf-max must be above 0 A")
     check_options(p, args)
     began = time.time()
     known = outputs(args.out)

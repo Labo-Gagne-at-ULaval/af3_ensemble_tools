@@ -212,7 +212,7 @@ The same with the median and MAD_scaled. A small group of unusual models hardly 
 
 ![RMSF and pLDDT of the best and worst ranked models](images/top_bottom.png)
 
-The 20% of the models that AlphaFold 3 ranks best (blue) against the 20% that it ranks worst (vermillion). `--top-bottom` changes the 20%; with 100, there is a single curve, for all the models. **Top:** the backbone RMSF, after superposition on the core, which is shaded. **Bottom:** the mean backbone pLDDT; the shaded residues are those proposed for `--exclude`, by the backbone or by the side chain. The numbers above each plot are the first and last residues of the shaded parts.
+The 20% of the models that AlphaFold 3 ranks best (blue) against the 20% that it ranks worst (vermillion). `--top-bottom` changes the 20%; with 100, there is a single curve, for all the models. To compare plots made with different percentages, give them the same RMSF axis with `--rmsf-max`. **Top:** the backbone RMSF, after superposition on the core, which is shaded. **Bottom:** the mean backbone pLDDT; the shaded residues are those proposed for `--exclude`, by the backbone or by the side chain. The numbers above each plot are the first and last residues of the shaded parts.
 
 - **Both curves low:** AlphaFold 3 builds this part in the same way in good and bad models. This must be so in the core; if not, lower `--core-cutoff`.
 - **Only the worst models move:** here residues 77-103, with an RMSF up to 12 Å against 2 Å, and a pLDDT near 70 against 88. The ranking mostly tells these models apart by this part. An RMSF this large often means several conformations, not a wide movement around one.
