@@ -21,6 +21,7 @@ This file is public. Keep unpublished results, personal details and private path
 - **Plots:** only on request, with `--png`, `--svg` and `--pdf` (none given: no plot), and `--title`. 16:9 where it suits the plot. Always the colorblind-safe Okabe-Ito palette, whose constants (`BLUE`, `ORANGE`, ...) and `STYLE` are in `af3_ensemble_dedup.py`.
 - **Molecular viewers:** PyMOL first. ChimeraX is an optional addition, never the only choice.
 - **Easy to start:** a program is run as `python program.py models`, with no special command to remember. It never erases earlier results without `--overwrite`.
+- **Executable:** a Python program meant to be run directly starts with `#!/usr/bin/env python3` and is committed executable (`git add --chmod=+x program.py`). A module that is only imported has neither.
 - **Dependencies:** Python 3.9 or later, with numpy, scipy and matplotlib only (and tomli before Python 3.11). Ask before adding one. Parallel work uses `fork`, on Linux only; elsewhere the programs must give the same results on one core.
 - **`af3_ensemble_query.html` is generated** and holds a copy of the scripts. Never edit it by hand: run `python gui/build.py`.
 

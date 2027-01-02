@@ -30,6 +30,20 @@ The programs use each other, so **keep all the `.py` files in the same folder**.
 python ~/af3_ensemble_tools/af3_ensemble_asa.py models/
 ```
 
+On Linux and macOS, you can also start them by their name alone, from any folder. Add the folder of the programs to your `PATH`, with this line at the end of `~/.bashrc` (or `~/.zshrc` on macOS), then open a new terminal:
+
+```
+export PATH="$HOME/af3_ensemble_tools:$PATH"
+```
+
+`python` and the path are then no longer needed:
+
+```
+af3_ensemble_asa.py models/
+```
+
+The programs run with the `python3` of the terminal, so activate your environment first if you made one. This documentation always writes `python program.py`, which works on every system.
+
 To update them later, run `git pull` in that folder.
 
 Several cores are used on Linux only. On macOS and Windows the programs run on a single core, with the same results. The exception is `chimerax_addh_hbonds.py`, which starts several ChimeraX on any system.

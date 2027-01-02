@@ -49,6 +49,7 @@ All the `.py` files stay in one folder and import each other:
 | the Documentation section of `README.md` (a new page, a new program, a description) | `docs/README.md`, which is a copy of it: [make it again](#documentation) |
 | a definition or a cutoff | `docs/methods.md`, and the values in `docs/results.md` and `docs/tutorial.md` that depend on it |
 | what the page shows or saves (`gui/`) | `docs/gui.md`, and its `docs/images/gui_*.png` |
+| a new program that is run directly | `#!/usr/bin/env python3` as its first line, and `git add --chmod=+x program.py` (`git ls-files -s` then shows `100755`). The documentation keeps the form `python program.py`, which also works on Windows |
 | a new plot | `PLOTS` in `af3_ensemble_plots.py`, `docs/results.md`, and its picture in `docs/images/` |
 | a new output folder, or an option that several programs share | `af3_ensemble_all.sh` and `docs/reference/af3_ensemble_all.md` |
 | `config`, `dedup`, `plots`, `hbonds`, `phipsi` or `query`, or anything in `gui/` | run `python gui/build.py` and commit the new `af3_ensemble_query.html` |

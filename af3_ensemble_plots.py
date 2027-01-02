@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """
 The plots of af3_ensemble_sort.py, af3_ensemble_hbonds.py, af3_ensemble_contacts.py, af3_ensemble_asa.py, af3_ensemble_phipsi.py
 and af3_ensemble_plddt.py.

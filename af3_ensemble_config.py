@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """
 Reads the configuration file of the programs, af3_ensemble.toml, which changes their default options.
 It is not run by itself: each program looks for this file in the folder where it is started.
