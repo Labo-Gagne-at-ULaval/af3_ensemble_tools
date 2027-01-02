@@ -7,7 +7,7 @@ Adds hydrogens to the models with UCSF ChimeraX, for [af3_ensemble_hbonds.py](af
 ```
 python chimerax_addh_hbonds.py models                 # results in models_H/
 python chimerax_addh_hbonds.py models other_folder    # results in other_folder/
-python chimerax_addh_hbonds.py models test_H 50       # one model in 50 only, to try it
+python chimerax_addh_hbonds.py models --every 50      # one model in 50 only, to try it
 ```
 
 Run it with `python`, not inside ChimeraX: it finds ChimeraX and starts it by itself, without a window. Several run at the same time.
@@ -18,7 +18,7 @@ Run it with `python`, not inside ChimeraX: it finds ChimeraX and starts it by it
 |---|---|
 | input | folder that holds the AlphaFold 3 `.cif` models |
 | out | output folder (default: the name of the input folder followed by `_H`) |
-| every | use one model in this many, in name order (default 1: all) |
+| `--every N` | use one model in N only, in name order (default 1: all). The same command without it then does the others |
 | `--jobs N` | how many ChimeraX run at the same time (default: one per core, 8 at most). Use fewer if the computer runs out of memory |
 | `--chimerax PATH` | the ChimeraX program, when it is not found by itself. It can also be given once and for all in the environment variable `CHIMERAX` |
 | `--log` | also keep all that ChimeraX prints, in `chimerax.log` |

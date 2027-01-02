@@ -61,7 +61,7 @@ A misspelt option or section stops the program with a message, rather than being
 
 An option of `[shared]` can also be in the section of a program, which then wins for that program.
 
-What a single run does is given on the command line only: the models, `--compare`, `--only`, `--names`, `--check`, `--distance`, `--suggest`, `--sweep`, `--split`, `--models`, `--pymol`, `--chimerax` of the query program, `--dry-run`, and `--overwrite`.
+What a single run does is given on the command line only: the models, `--compare`, `--only`, `--names`, `--check`, `--distance`, `--suggest`, `--sweep`, `--split`, `--models`, `--pymol`, `--chimerax` of the query program, `--every`, `--dry-run`, and `--overwrite`.
 
 ## For one run
 
