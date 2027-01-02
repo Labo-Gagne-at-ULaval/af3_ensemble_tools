@@ -95,7 +95,7 @@
 [chimerax_addh_hbonds]
 #jobs = 4                       # example: how many ChimeraX run at the same time
 #chimerax = "/opt/chimerax/bin/ChimeraX" # example: where ChimeraX is, when it is not found by itself
-#log = true                     # example: keep all that ChimeraX prints, in chimerax.log
+#log = true                     # false: do not keep all that ChimeraX prints, in chimerax.log
 #hbond = true                   # the last four are options of the addh command of ChimeraX. true: consider hydrogen bonds
 #in-isolation = true            # no effect here, as each model is opened alone
 #metal-dist = 3.95              # A. No effect on free ions, which are deleted first

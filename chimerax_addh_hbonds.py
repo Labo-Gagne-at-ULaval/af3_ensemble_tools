@@ -6,7 +6,7 @@ Run it with python: it finds ChimeraX and starts it by itself.
 
   python chimerax_addh_hbonds.py models                 results in models_H/
   python chimerax_addh_hbonds.py models other_folder    results in other_folder/
-  python chimerax_addh_hbonds.py models models_H 50     one model in 50 only, in name order
+  python chimerax_addh_hbonds.py models --every 50     one model in 50 only, in name order
   python chimerax_addh_hbonds.py models --jobs 4        4 ChimeraX at the same time (default: one per core, 8 at most)
   python chimerax_addh_hbonds.py models --hbond false   another setting of addh (also --in-isolation, --metal-dist, --template)
 
@@ -18,7 +18,7 @@ and, for all the models:
   run.log                  the date, the command, the version of ChimeraX, the exact commands that it ran for the first model (they
                            are the same for the others) and all that was printed. A run that resumes another adds to it
   report.json              the settings of the latest run
-  chimerax.log             with --log: all that ChimeraX printed, with the exact commands of every model
+  chimerax.log             all that ChimeraX printed, with the exact commands of every model (--log false: not written)
 
 Ions are deleted first: the analysis ignores them, and addh can leave out hydrogens near a metal.
 Models that already have a complete set of results are skipped, so an interrupted run can be resumed with the same command.
@@ -126,11 +126,11 @@ def arguments(argv, parse=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter, allow_abbrev=False)
     p.add_argument("input", help="folder that holds the AlphaFold 3 .cif models")
     p.add_argument("out", nargs="?", help="output folder (default: the name of the input folder followed by _H)")
-    p.add_argument("every", nargs="?", type=int, default=1, help="use one model in EVERY, in name order (default 1: all of them)")
+    p.add_argument("--every", type=int, default=1, metavar="N", help="use one model in N only, in name order, e.g. to try the program (default 1: all of them)")
     p.add_argument("--jobs", type=int, default=min(8, cores()), metavar="N", help="how many ChimeraX run at the same time, each on its share of the models "
                    "(default: one per core, 8 at most); use fewer if the memory is short")
     p.add_argument("--chimerax", metavar="PATH", help="the ChimeraX program, when it is not found by itself")
-    p.add_argument("--log", action="store_true", help="also keep all that ChimeraX prints, in chimerax.log")
+    p.add_argument("--log", choices=["true", "false"], default="true", help="keep all that ChimeraX prints, in chimerax.log (default true)")
     g = p.add_argument_group("options of the addh command of ChimeraX", "The defaults are those of ChimeraX")
     g.add_argument("--hbond", choices=["true", "false"], default=ADDH["hbond"], help="consider hydrogen bonds to place the hydrogens, and not only clashes (default true)")
     g.add_argument("--in-isolation", choices=["true", "false"], default=ADDH["inIsolation"], help="inIsolation: ignore the other open models (default true). "
@@ -141,7 +141,7 @@ def arguments(argv, parse=None):
                    "coordinates in the PDB and not from those of the model (default false)")
     args = parse(p, argv, "chimerax_addh_hbonds") if parse else p.parse_args(argv)
     if args.every < 1:
-        p.error("EVERY must be 1 or more")
+        p.error("--every must be 1 or more")
     if args.jobs < 1:
         p.error("--jobs must be 1 or more")
     if not 0 <= args.metal_dist < math.inf:
@@ -282,7 +282,7 @@ def work(argv, log):
         finally:
             texts = [lines(f) for f in logs if os.path.exists(f)]
             save_report(args, files, program, next(filter(None, map(version_in, texts)), None))
-            if args.log:
+            if args.log == "true":
                 with open(os.path.join(args.out, "chimerax.log"), "a", encoding="utf-8") as fh:
                     for k, text in enumerate(texts):
                         fh.write("\n".join([f"# {time.strftime('%Y-%m-%d %H:%M:%S %z')}, ChimeraX {k + 1} of {jobs}", *text, "", ""]))
