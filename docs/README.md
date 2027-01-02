@@ -25,6 +25,7 @@
 | [`af3_ensemble_dedup.py`](reference/af3_ensemble_dedup.md) | reduces the ensemble |
 | [`af3_ensemble_query.py`](reference/af3_ensemble_query.md) | looks up and compares results |
 | [`af3_ensemble_query.html`](gui.md) | the same in a web browser, on Windows, macOS or Linux, with nothing to install |
+| [`af3_ensemble_update_config.py`](reference/af3_ensemble_update_config.md) | brings a configuration file written for an earlier version up to date |
 | [`af3_ensemble_plots.py`](reference/af3_ensemble_plots.md) | draws the plots; used by the others |
 
 **Scope:** the programs are designed for AlphaFold 3 and tested only on its models. How often a state is seen in an ensemble is not a thermodynamic population.
